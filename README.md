@@ -133,8 +133,7 @@ cp esphome/secrets.example.yaml esphome/secrets.yaml
 ```
 
 Fill in `secrets.yaml`: the 2.4 GHz SSID and passphrase, and an API key from `openssl rand -base64 32`
-(ESPHome rejects the all-zeros key). It is already listed in `.gitignore` — keep it out of version
-control.
+(ESPHome rejects the all-zeros key).
 
 ESPHome 2026.10 or newer is required: `pip install esphome` in a virtualenv, or the ESPHome add-on in
 Home Assistant.

@@ -365,8 +365,7 @@ cd alorair-hd35p-esp32-ha
 cp esphome/secrets.example.yaml esphome/secrets.yaml
 </code></pre>
 <p>Fill in <code>secrets.yaml</code>: the 2.4 GHz SSID and passphrase, and an API key from <code>openssl rand -base64 32</code>
-(ESPHome rejects the all-zeros key). It is already listed in <code>.gitignore</code> — keep it out of version
-control.</p>
+(ESPHome rejects the all-zeros key).</p>
 <p>ESPHome 2026.10 or newer is required: <code>pip install esphome</code> in a virtualenv, or the ESPHome add-on in
 Home Assistant.</p>
 <h3>2. First flash over USB</h3>
