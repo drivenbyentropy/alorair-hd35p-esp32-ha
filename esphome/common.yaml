@@ -4,7 +4,7 @@
 # protocol implementation, and every entity. It holds no network configuration:
 # pick a transport wrapper and let it include this file.
 #
-#   esphome/dehumidifier-hd35p-wifi.yaml    -> WiFi (bench / first flash)
+#   esphome/dehumidifier-hd35p-wifi.yaml    -> WiFi (first flash / no cable)
 #   esphome/dehumidifier-hd35p-ethernet.yaml -> Ethernet (permanent install)
 #
 # Do not include both wrappers in one build, and do not combine wifi: and
