@@ -57,6 +57,15 @@ def render_html(body_md: str) -> str:
     html = markdown.markdown(
         body_md, extensions=["tables", "fenced_code", "sane_lists", "attr_list"]
     )
+    # Inline the wiring diagram: the README references wiring.svg, but the page
+    # must stay a single self-contained file.
+    svg = (HERE / "wiring.svg").read_text(encoding="utf-8")
+    svg = svg.split("?>", 1)[-1].strip()
+    html = re.sub(
+        r"<p><img[^>]*wiring\.svg[^>]*/?></p>",
+        lambda m: f'<figure style="margin:22px 0">{svg}</figure>',
+        html,
+    )
     # Lift the closing "Status:" paragraph into a blockquote so the page ends on
     # the state of the work rather than mid-section.
     return re.sub(

@@ -140,8 +140,112 @@ and the field map were taken from this machine, not from the manual.</p>
 <h2>Wiring</h2>
 <p><code>RJ45 pin 4 = CAN_L</code>, <code>pin 5 = CAN_H</code>, <code>pin 8 = GND</code>. <strong>Pin 7 is +5 V out of the unit — leave it
 disconnected and insulated.</strong> It must not power the bridge and must never touch the 12 V side.</p>
-<p>At the Olimex these land on the <code>G H L</code> screw terminals: <code>G</code> = CAN_G/GND, <code>H</code> = CAN_H, <code>L</code> = CAN_L.
-Number the breakout terminals with a continuity meter against the plug contacts; the printed order,
+<p>At the Olimex these land on the <code>G H L</code> screw terminals: <code>G</code> = CAN_G/GND, <code>H</code> = CAN_H, <code>L</code> = CAN_L.</p>
+<figure style="margin:22px 0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" width="100%" role="img"
+     aria-labelledby="wt wd">
+  <title id="wt">Wiring: HD35P RJ45 remote jack to the Olimex ESP32-EVB CAN terminals via an RJ45 breakout</title>
+  <desc id="wd">Pin 4 CAN_L goes to breakout terminal T4 and on to Olimex L. Pin 5 CAN_H goes to T5 and on to
+  Olimex H. Pin 8 ground goes to T8 and on to Olimex G. Pin 7 carries +5 V from the unit and is not connected
+  to the Olimex. No terminator is added; the CAN_T1 jumper stays open.</desc>
+
+  <style>
+    .card   { fill:#ffffff; stroke:#c9ced6; stroke-width:1.5; }
+    .ttl    { font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,sans-serif; fill:#111827; }
+    .hdr    { font:600 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,sans-serif; fill:#111827; }
+    .pin    { font:500 13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; fill:#111827; }
+    .muted  { font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; fill:#9ca3af; }
+    .note   { font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,sans-serif; fill:#374151; }
+    .contact{ fill:#f9fafb; stroke:#d1d5db; stroke-width:1.2; }
+    .live   { fill:#eef2ff; stroke:#4f46e5; stroke-width:1.5; }
+    .danger { fill:#fef2f2; stroke:#dc2626; stroke-width:1.5; }
+    .w      { fill:none; stroke-width:3; stroke-linecap:round; }
+    .w-l    { stroke:#2563eb; }
+    .w-h    { stroke:#ea580c; }
+    .w-g    { stroke:#111827; }
+    .w-p    { stroke:#dc2626; stroke-width:2.5; stroke-dasharray:7 6; }
+    .onw    { paint-order:stroke; stroke:#ffffff; stroke-width:4px; }
+  </style>
+
+  <rect x="0" y="0" width="980" height="560" fill="#ffffff"/>
+  <text class="ttl" x="30" y="30">RJ45 remote port → breakout → Olimex CAN terminals</text>
+
+  <!-- ============ cards ============ -->
+  <rect class="card" x="30"  y="48" width="270" height="362" rx="10"/>
+  <rect class="card" x="350" y="48" width="270" height="362" rx="10"/>
+  <rect class="card" x="670" y="48" width="280" height="362" rx="10"/>
+
+  <text class="hdr" x="46"  y="76">HD35P remote jack (RJ45)</text>
+  <text class="hdr" x="366" y="76">RJ45 breakout, screw terminals</text>
+  <text class="hdr" x="686" y="76">Olimex ESP32-EVB, CAN block</text>
+
+  <!-- ============ left column: contacts 1-8 ============ -->
+  <rect class="contact" x="46" y="93"  width="64" height="24" rx="4"/><text class="muted" x="56" y="110">1</text>
+  <rect class="contact" x="46" y="123" width="64" height="24" rx="4"/><text class="muted" x="56" y="140">2</text>
+  <rect class="contact" x="46" y="153" width="64" height="24" rx="4"/><text class="muted" x="56" y="170">3</text>
+  <rect class="live"    x="46" y="183" width="64" height="24" rx="4"/><text class="pin"   x="56" y="200">4</text>
+  <rect class="live"    x="46" y="213" width="64" height="24" rx="4"/><text class="pin"   x="56" y="230">5</text>
+  <rect class="contact" x="46" y="243" width="64" height="24" rx="4"/><text class="muted" x="56" y="260">6</text>
+  <rect class="danger"  x="46" y="273" width="64" height="24" rx="4"/><text class="pin"   x="56" y="290">7</text>
+  <rect class="live"    x="46" y="303" width="64" height="24" rx="4"/><text class="pin"   x="56" y="320">8</text>
+
+  <text class="pin onw" x="126" y="200">CAN_L</text>
+  <text class="pin onw" x="126" y="230">CAN_H</text>
+  <text class="pin onw" x="126" y="290" fill="#dc2626">+5 V — stop</text>
+  <text class="pin onw" x="126" y="320">ground</text>
+
+  <!-- ============ middle column: breakout terminals ============ -->
+  <rect class="contact" x="366" y="93"  width="64" height="24" rx="4"/><text class="muted" x="376" y="110">T1</text>
+  <rect class="contact" x="366" y="123" width="64" height="24" rx="4"/><text class="muted" x="376" y="140">T2</text>
+  <rect class="contact" x="366" y="153" width="64" height="24" rx="4"/><text class="muted" x="376" y="170">T3</text>
+  <rect class="live"    x="366" y="183" width="64" height="24" rx="4"/><text class="pin"   x="376" y="200">T4</text>
+  <rect class="live"    x="366" y="213" width="64" height="24" rx="4"/><text class="pin"   x="376" y="230">T5</text>
+  <rect class="contact" x="366" y="243" width="64" height="24" rx="4"/><text class="muted" x="376" y="260">T6</text>
+  <rect class="danger"  x="366" y="273" width="64" height="24" rx="4"/><text class="pin"   x="376" y="290">T7</text>
+  <rect class="live"    x="366" y="303" width="64" height="24" rx="4"/><text class="pin"   x="376" y="320">T8</text>
+
+  <text class="pin onw" x="446" y="200">CAN_L</text>
+  <text class="pin onw" x="446" y="230">CAN_H</text>
+  <text class="pin onw" x="446" y="290" fill="#dc2626">taped over</text>
+  <text class="pin onw" x="446" y="320">ground</text>
+  <text class="muted" x="366" y="356">each used terminal holds two</text>
+  <text class="muted" x="366" y="374">wires: jack conductor + bridge</text>
+
+  <!-- ============ right column: Olimex terminals ============ -->
+  <rect class="live" x="686" y="183" width="64" height="24" rx="4"/><text class="pin" x="696" y="200">L</text>
+  <rect class="live" x="686" y="213" width="64" height="24" rx="4"/><text class="pin" x="696" y="230">H</text>
+  <rect class="live" x="686" y="303" width="64" height="24" rx="4"/><text class="pin" x="696" y="320">G</text>
+  <rect class="contact" x="686" y="339" width="64" height="24" rx="4"/><text class="pin" x="699" y="356">−</text>
+  <rect class="contact" x="686" y="369" width="64" height="24" rx="4"/><text class="pin" x="699" y="386">+</text>
+
+  <text class="pin" x="766" y="200">CAN_L</text>
+  <text class="pin" x="766" y="230">CAN_H</text>
+  <text class="pin" x="766" y="320">CAN ground</text>
+  <text class="muted" x="766" y="356">0 V, own 5 V supply</text>
+  <text class="muted" x="766" y="386">5 V in, own supply</text>
+
+  <!-- ============ wiring ============ -->
+  <path class="w w-l" d="M110 195 H366"/>
+  <path class="w w-h" d="M110 225 H366"/>
+  <path class="w w-g" d="M110 315 H366"/>
+  <path class="w w-p" d="M110 285 H366"/>
+
+  <path class="w w-l" d="M430 195 H686"/>
+  <path class="w w-h" d="M430 225 H686"/>
+  <path class="w w-g" d="M430 315 H686"/>
+
+  <!-- pin 7 stop marker, above the wire so nothing crosses text -->
+  <g stroke="#dc2626" stroke-width="3" stroke-linecap="round">
+    <line x1="299" y1="268" x2="313" y2="282"/>
+    <line x1="313" y1="268" x2="299" y2="282"/>
+  </g>
+
+  <!-- ============ notes ============ -->
+  <rect x="30" y="430" width="920" height="106" rx="10" fill="#f8fafc" stroke="#d1d5db"/>
+  <text class="note" x="48" y="455">No terminator is added: CAN_H–CAN_L measures 60 Ω with the handset attached, 120 Ω without it. CAN_T1 stays open.</text>
+  <text class="note" x="48" y="482">Pin 7 carries +5 V from the dehumidifier. It is never connected to the Olimex and never powers the board.</text>
+  <text class="note" x="48" y="509">Polarity check, unit running, black probe on G: CAN_H must average above CAN_L (recessive ~2.5 V, dominant ±1 V).</text>
+</svg></figure>
+<p>Number the breakout terminals with a continuity meter against the plug contacts; the printed order,
 the conductor colours and T568B are not reliable.</p>
 <p>Two electrical details dominate troubleshooting:</p>
 <p><strong>1. Termination.</strong> Meter across CAN_H/CAN_L:
@@ -150,14 +254,15 @@ the conductor colours and T568B are not reliable.</p>
 <p>60 Ω is correct for the assembled rig. The Olimex carries R15 = 120 Ω across CANH/CANL gated by
 solder jumper <code>CAN_T1</code>, <strong>which ships open</strong> — leave it open for a mid-bus listener stub. A third
 terminator reads ~40 Ω, and that is the fault worth looking for.</p>
-<p><strong>2. CANH/CAN_L swapped presents exactly like a dead bus.</strong> A termination resistor is symmetric, so a
-reversed pair still meters 60 Ω and the unit and its own handset still communicate — only the bridge
-node is silenced. Symptom: zero frames at every bit rate, no errors, healthy impedance.
-Diagnosis with the unit running, meter on DC volts, black probe on <code>G</code>:</p>
+<p><strong>2. CANH/CAN_L are not interchangeable.</strong> A termination resistor is symmetric, so a reversed pair still
+meters 60 Ω, and the dehumidifier keeps communicating with its own handset — only the bridge node is
+silenced. The symptom is zero frames at every bit rate, no bus errors, and a healthy impedance reading.</p>
+<p>The correct state, checked with the unit running and a DC voltmeter, black probe on <code>G</code>:</p>
 <ul>
-<li>recessive is ~2.5 V; dominant pulls CAN_H up (~3.5 V) and CAN_L down (~1.5 V);</li>
-<li>therefore <strong>H must average above L</strong>. Measured <code>H ≈ 2.2 V</code>, <code>L ≈ 2.35–2.5 V</code> → reversed. Swapping
-  the two wires in the H/L terminals produced 930 frames in the first 60 s.</li>
+<li>recessive is ~2.5 V; dominant pulls CAN_H up toward ~3.5 V and CAN_L down toward ~1.5 V;</li>
+<li>therefore <strong>the terminal labelled <code>H</code> reads higher on average than the one labelled <code>L</code></strong>. These two
+  figures are the acceptance criterion for the tap; the H/L pair is only correct when that relation
+  holds.</li>
 </ul>
 <h2>ESPHome</h2>
 <p><code>board: esp32-evb</code>, <code>framework: esp-idf</code>, ESPHome 2026.10.1. Onboard CAN is <strong>TX GPIO5 / RX GPIO35</strong>.
@@ -174,12 +279,9 @@ no serial pads, no soldering, and OTA afterwards.</p>
     max_frames_per_loop: 200
     mode: LISTENONLY        # NORMAL only after commands are proven
 </code></pre>
-<p>Two logging traps: <code>can_id:</code> is the <strong>send</strong> id, it does not filter reception; and the payload bytes
-are logged at VERBOSE, so a DEBUG capture shows frame headers and <strong>no bytes</strong>, which reads as "the
-unit sends nothing". Raise <strong>global</strong> <code>level: VERBOSE</code> <em>and</em> <code>canbus: VERBOSE</code> to capture (a component
-may not be more verbose than global), then drop back to DEBUG. The default <code>max_frames_per_loop: 50</code>
-also cannot keep up with ~22 frames/s while logging and drops frames silently — 78 warnings in one
-173 s capture, with two button presses lost. Set 200.</p>
+<p>The frame set was captured passively with the handset attached. Payload bytes appear in the log only at
+VERBOSE level; DEBUG shows frame headers alone. The <code>max_frames_per_loop: 200</code> in the configuration
+above is required to keep up with the bus rate.</p>
 <h2>Protocol</h2>
 <p>Everything is on standard ID <strong>0x123</strong>, DLC 8, ~22 frames/s. Two frame types share the ID and are
 distinguished by <strong>byte 0</strong>:</p>

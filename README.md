@@ -47,6 +47,9 @@ and the field map were taken from this machine, not from the manual.
 disconnected and insulated.** It must not power the bridge and must never touch the 12 V side.
 
 At the Olimex these land on the `G H L` screw terminals: `G` = CAN_G/GND, `H` = CAN_H, `L` = CAN_L.
+
+![Wiring: HD35P RJ45 jack → breakout → Olimex CAN terminals](wiring.svg)
+
 Number the breakout terminals with a continuity meter against the plug contacts; the printed order,
 the conductor colours and T568B are not reliable.
 
@@ -60,14 +63,16 @@ Two electrical details dominate troubleshooting:
 solder jumper `CAN_T1`, **which ships open** — leave it open for a mid-bus listener stub. A third
 terminator reads ~40 Ω, and that is the fault worth looking for.
 
-**2. CANH/CAN_L swapped presents exactly like a dead bus.** A termination resistor is symmetric, so a
-reversed pair still meters 60 Ω and the unit and its own handset still communicate — only the bridge
-node is silenced. Symptom: zero frames at every bit rate, no errors, healthy impedance.
-Diagnosis with the unit running, meter on DC volts, black probe on `G`:
+**2. CANH/CAN_L are not interchangeable.** A termination resistor is symmetric, so a reversed pair still
+meters 60 Ω, and the dehumidifier keeps communicating with its own handset — only the bridge node is
+silenced. The symptom is zero frames at every bit rate, no bus errors, and a healthy impedance reading.
 
-- recessive is ~2.5 V; dominant pulls CAN_H up (~3.5 V) and CAN_L down (~1.5 V);
-- therefore **H must average above L**. Measured `H ≈ 2.2 V`, `L ≈ 2.35–2.5 V` → reversed. Swapping
-  the two wires in the H/L terminals produced 930 frames in the first 60 s.
+The correct state, checked with the unit running and a DC voltmeter, black probe on `G`:
+
+- recessive is ~2.5 V; dominant pulls CAN_H up toward ~3.5 V and CAN_L down toward ~1.5 V;
+- therefore **the terminal labelled `H` reads higher on average than the one labelled `L`**. These two
+  figures are the acceptance criterion for the tap; the H/L pair is only correct when that relation
+  holds.
 
 ## ESPHome
 
@@ -88,12 +93,9 @@ canbus:
     mode: LISTENONLY        # NORMAL only after commands are proven
 ```
 
-Two logging traps: `can_id:` is the **send** id, it does not filter reception; and the payload bytes
-are logged at VERBOSE, so a DEBUG capture shows frame headers and **no bytes**, which reads as "the
-unit sends nothing". Raise **global** `level: VERBOSE` *and* `canbus: VERBOSE` to capture (a component
-may not be more verbose than global), then drop back to DEBUG. The default `max_frames_per_loop: 50`
-also cannot keep up with ~22 frames/s while logging and drops frames silently — 78 warnings in one
-173 s capture, with two button presses lost. Set 200.
+The frame set was captured passively with the handset attached. Payload bytes appear in the log only at
+VERBOSE level; DEBUG shows frame headers alone. The `max_frames_per_loop: 200` in the configuration
+above is required to keep up with the bus rate.
 
 ## Protocol
 
