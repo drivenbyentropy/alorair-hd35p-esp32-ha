@@ -39,14 +39,14 @@ footer{margin-top:46px;padding-top:16px;border-top:1px solid var(--l);color:var(
 </style></head><body><main>
 <!-- Drop the badge for a finished report; keep it while the text is unapproved. -->
 <h1>AlorAir Sentinel HD35P over CAN — ESPHome + Home Assistant</h1>
-<p class="sub">Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: RJ45 CAN tap, ESPHome bridge, decoded protocol, 20 entities. Verified on the bench, December 2026.</p>
-<p>I got two-way local control of an <strong>AlorAir Sentinel HD35P</strong> (35-pint crawlspace unit, non-Wi-Fi,
-wired remote jack) working with ESPHome + Home Assistant, no cloud. The HD55P/HD55S work in this
-thread and EiNSTeiN's repo got me started, but the HD35P turned out to be a <strong>different controller
-revision</strong>: 50 kbit/s, and the byte map is shifted relative to the published HD35P documents. This
-is what actually works on the delivered unit, including the bits nobody documents.</p>
-<p><strong>The exact unit this was done on</strong> — read off the nameplate of the delivered machine, so the
-revision below is unambiguous:</p>
+<p class="sub">Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: RJ45 CAN tap, ESPHome bridge, decoded protocol, 20 entities.</p>
+<p>Two-way local control of an <strong>AlorAir Sentinel HD35P</strong> (35-pint crawlspace unit, non-Wi-Fi, wired
+remote jack) is working with ESPHome + Home Assistant, with no cloud dependency. The HD55P/HD55S work
+in the Home Assistant forum thread and EiNSTeiN's repository provided the starting point, but the
+HD35P is a <strong>different controller revision</strong>: 50 kbit/s, and the byte map is shifted relative to the
+published HD35P documents. The following describes what works on the delivered unit, including fields
+that are not documented elsewhere.</p>
+<p><strong>Unit examined</strong> — from the nameplate of the delivered machine, so the revision below is unambiguous:</p>
 <table>
 <thead>
 <tr>
@@ -97,9 +97,11 @@ revision below is unambiguous:</p>
 </tr>
 </tbody>
 </table>
-<p>That 23 PPD at 65 °F is worth quoting whenever someone asks how these behave in a cold crawlspace:
-it is a 34 % capacity loss at the temperature most of us actually see in February. It also explains
-why runtime, not setpoint, is what climbs in winter.</p>
+<p>The 23 PPD at 65 °F rating matters in a cold crawlspace: a 34 % capacity loss at the temperature
+typical of mid-winter. It also explains why runtime, rather than setpoint, is what rises in winter.</p>
+<p>The published specification gives a humidistat range of 25–80 % in 5 % steps, while this unit's
+setpoint value on the bus runs <strong>35–90 in 1 % steps</strong>, with 34 meaning continuous mode. Both the range
+and the field map were taken from this machine, not from the manual.</p>
 <h2>Hardware</h2>
 <table>
 <thead>
@@ -111,26 +113,26 @@ why runtime, not setpoint, is what climbs in winter.</p>
 <tbody>
 <tr>
 <td>AlorAir Sentinel HD35P, non-Wi-Fi</td>
-<td>The unit with the RJ45 remote jack. Wi-Fi model is a dead end for local-only.</td>
+<td>The unit with the RJ45 remote jack. The Wi-Fi variant is not usable for a local-only integration.</td>
 </tr>
 <tr>
 <td><strong>Olimex ESP32-EVB-IND</strong></td>
-<td>Chosen over the ECAN-E02. Ethernet, onboard CAN transceiver on screw terminals, <strong>USB flashing with no soldering</strong>. The ECAN-E02 needs wires soldered to six ~0.5 mm conformal-coated pads inside the case — that defeated a real attempt and is not worth it if you have the choice.</td>
+<td>Used instead of the ECAN-E02. Ethernet, onboard CAN transceiver on screw terminals, <strong>USB flashing with no soldering</strong>. The ECAN-E02 requires wires soldered to six ~0.5 mm conformal-coated pads inside the case; that was attempted on this project and did not succeed, so the Olimex is the practical choice.</td>
 </tr>
 <tr>
 <td>5 V supply for the board</td>
-<td>The Olimex takes <strong>5 V</strong> (micro-USB or the 5 V terminal). Do <strong>not</strong> feed it 12 V.</td>
+<td>The Olimex takes <strong>5 V</strong> (micro-USB or the 5 V terminal). <strong>Do not feed it 12 V.</strong></td>
 </tr>
 <tr>
-<td>RJ45 breakout, screw terminals</td>
-<td>Sold as a 2-pack. Plugs into the unit's remote jack; the remote and the ESP32 both stay on the bus.</td>
+<td>RJ45 male breakout with screw terminals (FdcZeyxior 2-pack, 20 cm lead)</td>
+<td>Plugs into the unit's remote jack; the handset and the ESP32 then share the bus. The flexible lead matters: a rigid breakout board levers on the plastic socket.</td>
 </tr>
 <tr>
 <td>The stock wired remote</td>
-<td>Keep it while you characterise. It is the oracle: it proves the port works, gives you reference values to decode against, and can be the fallback control head.</td>
+<td>Keep it during characterisation. It proves the port works, supplies reference values for decoding, and serves as a fallback control head.</td>
 </tr>
 <tr>
-<td>CAT-5 patch cable (or the remote's own cable)</td>
+<td>CAT-5 patch cable</td>
 <td>Only 3 conductors are used.</td>
 </tr>
 </tbody>
@@ -138,28 +140,30 @@ why runtime, not setpoint, is what climbs in winter.</p>
 <h2>Wiring</h2>
 <p><code>RJ45 pin 4 = CAN_L</code>, <code>pin 5 = CAN_H</code>, <code>pin 8 = GND</code>. <strong>Pin 7 is +5 V out of the unit — leave it
 disconnected and insulated.</strong> It must not power the bridge and must never touch the 12 V side.</p>
-<p>At the Olimex it lands on the <code>G H L</code> screw terminals: <code>G</code> = CAN_G/GND, <code>H</code> = CAN_H, <code>L</code> = CAN_L.</p>
-<p>Two electrical facts that cost the most time:</p>
+<p>At the Olimex these land on the <code>G H L</code> screw terminals: <code>G</code> = CAN_G/GND, <code>H</code> = CAN_H, <code>L</code> = CAN_L.
+Number the breakout terminals with a continuity meter against the plug contacts; the printed order,
+the conductor colours and T568B are not reliable.</p>
+<p>Two electrical details dominate troubleshooting:</p>
 <p><strong>1. Termination.</strong> Meter across CAN_H/CAN_L:
 - unit alone = <strong>120 Ω</strong> (the unit terminates its end);
-- unit + remote = <strong>60 Ω</strong> (the handset terminates too).</p>
-<p>60 Ω is <em>healthy</em> for the assembled rig. The Olimex carries R15 = 120 Ω across CANH/CANL gated by
+- unit + handset = <strong>60 Ω</strong> (the handset terminates too).</p>
+<p>60 Ω is correct for the assembled rig. The Olimex carries R15 = 120 Ω across CANH/CANL gated by
 solder jumper <code>CAN_T1</code>, <strong>which ships open</strong> — leave it open for a mid-bus listener stub. A third
-terminator would read ~40 Ω and that is the actual fault to look for.</p>
-<p><strong>2. CANH/CAN_L swapped reads exactly like a dead bus.</strong> A termination resistor is symmetric, so a
-reversed pair still meters 60 Ω and still lets the unit and its own remote talk perfectly — it only
-silences <em>your</em> node. Symptom: zero frames at every bit rate, no errors, healthy impedance.
-Cheap diagnosis with the unit running, meter on DC volts, black probe on <code>G</code>:</p>
+terminator reads ~40 Ω, and that is the fault worth looking for.</p>
+<p><strong>2. CANH/CAN_L swapped presents exactly like a dead bus.</strong> A termination resistor is symmetric, so a
+reversed pair still meters 60 Ω and the unit and its own handset still communicate — only the bridge
+node is silenced. Symptom: zero frames at every bit rate, no errors, healthy impedance.
+Diagnosis with the unit running, meter on DC volts, black probe on <code>G</code>:</p>
 <ul>
-<li>recessive is ~2.5 V, dominant pulls CAN_H up (~3.5 V) and CAN_L down (~1.5 V);</li>
-<li>so <strong>H must average above L</strong>. Measured <code>H ≈ 2.2 V</code>, <code>L ≈ 2.35–2.5 V</code> → reversed. Swapping the two
-  wires in the H/L terminals produced 930 frames in the first 60 s.</li>
+<li>recessive is ~2.5 V; dominant pulls CAN_H up (~3.5 V) and CAN_L down (~1.5 V);</li>
+<li>therefore <strong>H must average above L</strong>. Measured <code>H ≈ 2.2 V</code>, <code>L ≈ 2.35–2.5 V</code> → reversed. Swapping
+  the two wires in the H/L terminals produced 930 frames in the first 60 s.</li>
 </ul>
 <h2>ESPHome</h2>
 <p><code>board: esp32-evb</code>, <code>framework: esp-idf</code>, ESPHome 2026.10.1. Onboard CAN is <strong>TX GPIO5 / RX GPIO35</strong>.
 Ethernet is LAN8720 (<code>mdc 23</code>, <code>mdio 18</code>, <code>clk GPIO0 CLK_EXT_IN</code>, <code>phy_addr 0</code>; add <code>power_pin: GPIO12</code>
-only if the PHY refuses to link). Board was flashed over USB (CH340) with
-<code>esphome run ecan-hd35p.yaml</code> — no serial pads, no soldering, and OTA from then on.</p>
+only if the PHY refuses to link). Flashing is over USB (CH340) with <code>esphome run ecan-hd35p.yaml</code> —
+no serial pads, no soldering, and OTA afterwards.</p>
 <pre><code class="language-yaml">canbus:
   - platform: esp32_can
     id: can0
@@ -171,17 +175,17 @@ only if the PHY refuses to link). Board was flashed over USB (CH340) with
     mode: LISTENONLY        # NORMAL only after commands are proven
 </code></pre>
 <p>Two logging traps: <code>can_id:</code> is the <strong>send</strong> id, it does not filter reception; and the payload bytes
-are logged at VERBOSE, so a DEBUG capture shows frame headers and <strong>no bytes</strong>, which looks exactly
-like "the unit sends nothing". Raise <strong>global</strong> <code>level: VERBOSE</code> <em>and</em> <code>canbus: VERBOSE</code> to capture
-(a component may not be more verbose than global), then drop back to DEBUG. Also: the default
-<code>max_frames_per_loop: 50</code> cannot keep up with ~22 frames/s while logging — it silently drops frames
-(78 warnings in one 173 s capture, and it lost two button presses). Set 200.</p>
+are logged at VERBOSE, so a DEBUG capture shows frame headers and <strong>no bytes</strong>, which reads as "the
+unit sends nothing". Raise <strong>global</strong> <code>level: VERBOSE</code> <em>and</em> <code>canbus: VERBOSE</code> to capture (a component
+may not be more verbose than global), then drop back to DEBUG. The default <code>max_frames_per_loop: 50</code>
+also cannot keep up with ~22 frames/s while logging and drops frames silently — 78 warnings in one
+173 s capture, with two button presses lost. Set 200.</p>
 <h2>Protocol</h2>
 <p>Everything is on standard ID <strong>0x123</strong>, DLC 8, ~22 frames/s. Two frame types share the ID and are
-told apart by <strong>byte 0</strong>:</p>
+distinguished by <strong>byte 0</strong>:</p>
 <ul>
 <li><code>byte 0 == 0x01</code> → the <strong>handset's</strong> frame (poll or button). Bytes 3–4 are the <em>handset's own</em>
-  sensor readings. Do not decode these as unit state.</li>
+  sensor readings and must not be decoded as unit state.</li>
 <li>anything else → the <strong>unit's status</strong> frame.</li>
 </ul>
 <h3>Status frame</h3>
@@ -201,12 +205,12 @@ told apart by <strong>byte 0</strong>:</p>
 </tr>
 <tr>
 <td>1</td>
-<td>setpoint % (35–90; 34 = continuous)</td>
-<td>verified against display and our own writes</td>
+<td>setpoint % (35–90 on the bus; 34 = continuous)</td>
+<td>verified against display and against written commands</td>
 </tr>
 <tr>
 <td>2</td>
-<td>constant <code>0x32</code> (50) in every frame ever captured</td>
+<td>constant <code>0x32</code> (50) in every captured frame</td>
 <td>unexplained, never varies</td>
 </tr>
 <tr>
@@ -216,7 +220,7 @@ told apart by <strong>byte 0</strong>:</p>
 </tr>
 <tr>
 <td>4</td>
-<td>evaporator/coil temperature °C — 18–20 idle, 3–6 while running</td>
+<td>evaporator/coil temperature °C — 18–20 idle, 3–6 running</td>
 <td>good correlation</td>
 </tr>
 <tr>
@@ -240,18 +244,18 @@ told apart by <strong>byte 0</strong>:</p>
 <code>0x10</code> pump running · <code>0x20</code> compressor stop/protection condition · <code>0x40</code> sensor source = handset.</p>
 <p><strong>Power is derived, not reported:</strong> <code>on = (byte5 &amp; 0x03) != 0</code>. Both off states (<code>0x00</code> settled,
 <code>0x20</code> just after stopping) have neither bit; every on state (<code>0x01</code>, <code>0x21</code>, <code>0x22</code>) has one.</p>
-<p><strong><code>0x20</code> is not an instantaneous state.</strong> It sets at power-off and clears ~23 s <em>after</em> power-on; it
-also appears when the humidistat is satisfied with the unit still on. It looked like a fan bit and
-looked like a cooldown timer and was neither. For "is the compressor actually running" use <strong>byte 6
-bit <code>0x04</code></strong> — it caught a 3.1 s window where the unit reported demand but the compressor had not
-started, which <code>Dehumidifying</code> alone cannot show.</p>
-<p><strong>The fan is not reported at all.</strong> Measured: 60 s after demand cleared the fan audibly stopped and
-<em>no byte changed</em>, including byte 6/7. So <code>Fan</code> is <strong>derived</strong>: <code>demand OR (now &lt; last demand clear
-+ 60 s)</code>. Re-time the constant if your unit's run-on differs.</p>
+<p><strong><code>0x20</code> is not an instantaneous state.</strong> It sets at power-off and clears ~23 s <em>after</em> power-on, and
+it also appears when the humidistat is satisfied with the unit still on. It is neither a fan bit nor a
+cooldown timer. For "is the compressor actually running", use <strong>byte 6 bit <code>0x04</code></strong>: it exposes a
+3.1 s window in which the unit reported demand but the compressor had not started, which
+<code>Dehumidifying</code> alone cannot show.</p>
+<p><strong>The fan is not reported.</strong> Measured: 60 s after demand cleared the fan stopped audibly and <em>no byte
+changed</em>, including bytes 6 and 7. <code>Fan</code> is therefore <strong>derived</strong>: <code>demand OR (now &lt; last demand clear
++ 60 s)</code>. Re-time the constant if the unit's run-on differs.</p>
 <h2>Entities (20 in the current build)</h2>
 <p>Sensors: <code>Humidity</code>, <code>Temperature</code>, <code>Coil temperature</code>, <code>Remote humidity</code>, <code>Remote temperature</code>,
-<code>Fed humidity</code> (what we are telling the unit), plus diagnostics <code>Status byte</code>, <code>Byte 6 compressor</code>,
-<code>Byte 7 ready</code>.</p>
+<code>Fed humidity</code> (the value being presented to the unit), plus diagnostics <code>Status byte</code>,
+<code>Byte 6 compressor</code>, <code>Byte 7 ready</code>.</p>
 <p>Binary sensors: <code>Dehumidifying</code>, <code>Compressor</code>, <code>Pump</code>, <code>Fan</code>, plus diagnostic <code>Unit ready</code>.</p>
 <p>Controls:</p>
 <table>
@@ -268,13 +272,13 @@ started, which <code>Dehumidifying</code> alone cannot show.</p>
 <td><code>Setpoint</code></td>
 <td><code>number</code> 35–90, <code>optimistic: false</code></td>
 <td><code>01 05 &lt;v&gt; &lt;RH&gt; &lt;°C&gt; 00 00 00</code></td>
-<td>on and off, 0.1 s, max 90 confirmed on the handset</td>
+<td>on and off, 0.1 s, maximum 90 confirmed on the handset</td>
 </tr>
 <tr>
 <td><code>Power</code></td>
 <td><code>switch</code></td>
 <td><code>01 01 01</code> / <code>01 01 00</code></td>
-<td>both ways, audible click</td>
+<td>both directions, audible click</td>
 </tr>
 <tr>
 <td><code>Continuous mode</code></td>
@@ -302,26 +306,28 @@ started, which <code>Dehumidifying</code> alone cannot show.</p>
 </tr>
 </tbody>
 </table>
-<p>Three rules in there that matter more than the frames:</p>
+<p>Three constraints matter more than the frame contents:</p>
 <ul>
-<li><strong><code>optimistic: false</code> everywhere, and every switch <code>restore_mode: DISABLED</code>.</strong> Otherwise the node
-  commands the appliance at boot, before it knows what state the machine is in, and entities lie
-  about rejected commands.</li>
-<li><strong>Bytes 3–4 of a command frame are the remote's own sensor readings.</strong> Fill them with plausible
-  current values, not zeros — a zeroed frame can be read as a 0 % remote sensor if the source is set
-  to the handset.</li>
-<li><strong>Continuous is not a command, it is setpoint 34</strong> — below the 35 floor. Turning it off means
-  writing a <em>valid</em> setpoint back, so remember the last real one and refuse to write 34 back.</li>
+<li><strong><code>optimistic: false</code> on every entity, and <code>restore_mode: DISABLED</code> on every switch.</strong> Otherwise the
+  node commands the appliance at boot, before it knows the machine's state, and entities misreport
+  rejected commands.</li>
+<li><strong>Bytes 3–4 of a command frame are the handset's own sensor readings.</strong> They must carry plausible
+  current values rather than zeros; a zeroed frame is read as a 0 % remote sensor when the source is
+  set to the handset.</li>
+<li><strong>Continuous is not a command, it is setpoint 34</strong>, below the 35 floor. Exiting it means writing a
+  <em>valid</em> setpoint back, so the last real setpoint must be remembered and 34 must never be written
+  back as one.</li>
 </ul>
-<p><strong>Sensor source is settled by behaviour, not by comparing values:</strong> the unit keeps reporting its own
-RH in byte 0 whichever source is active. Put the setpoint <em>between</em> the two readings — setpoint 54
-with unit 59 % and handset 49 %: <code>0x40</code> set → satisfied (regulating from the handset), <code>0x40</code> clear →
-dehumidifying (regulating from its own sensor). The handset sits on 25 ft of cable, so this is how
-the unit can be made to regulate on the far end of the crawlspace.</p>
-<h2>Command reliability — the part that makes it feel broken</h2>
-<p>A single frame is <strong>accepted ~38 % of the time</strong>. The unit only reads the bus during part of its own
-cycle, so a lone frame has to land in the right slot by luck. Measured over a 96-command grid plus a
-100-command sweep (unit-off 22.5 f/s vs running 22.7 f/s, so it is not an idle-sleep effect):</p>
+<p><strong>Sensor source is resolved by behaviour, not by comparing reported values:</strong> the unit reports its own
+RH in byte 0 whichever source is active. Placing the setpoint <em>between</em> the two readings settles it —
+setpoint 54 with unit 59 % and handset 49 %: <code>0x40</code> set → satisfied (regulating from the handset),
+<code>0x40</code> clear → dehumidifying (regulating from the unit's own sensor). This matches the manual, where
+the handset display shows a different symbol in remote-sensor mode. The handset sits on 25 ft of
+cable, so this is the mechanism for regulating on the far end of the crawlspace.</p>
+<h2>Command reliability</h2>
+<p>A single frame is <strong>accepted ~38 % of the time</strong>. The unit reads the bus during part of its own cycle
+only, so a lone frame has to land in the correct slot. Measured over a 96-command grid plus a
+100-command sweep (unit off 22.5 f/s vs running 22.7 f/s, so there is no idle-sleep effect):</p>
 <table>
 <thead>
 <tr>
@@ -356,58 +362,60 @@ cycle, so a lone frame has to land in the right slot by luck. Measured over a 96
 </tr>
 </tbody>
 </table>
-<p><code>(1−p)^n</code> with p ≈ 0.38 fits every point. So "it works if I press it twice" is the normal symptom,
-not a fault — and a clean 0/20 at six repeats still implies ~6 % miss.</p>
-<p>Firmware does <strong>verify-and-retry</strong> rather than a bigger blind burst: 6 identical frames at 120 ms
-(spacing must exceed one bus cycle or the repeats collapse into one attempt), wait 1.2 s, then re-send
-only if the unit's <em>returned</em> state does not match. Normal case 0.66 s; two attempts ~0.3 % miss,
-three ~0.02 %. Matching that with a fixed burst needs ~14 frames and 1.5 s on every command. One
-script <code>tx_burst</code> touches the bus, one <code>tx_apply</code> owns the retry policy — measured 20/20 commands
-ending in the requested state, with the retry firing on 2 of 20.</p>
-<p>Frames are <strong>absolute, never toggles</strong>: <code>01 01 01</code> = on, <code>01 01 00</code> = off. A toggle frame drifts out
-of sync the first time a command is lost or someone uses the handset. Negative test passed too: an
-out-of-range setpoint (<code>01 05 C8 …</code>) left the unit's state untouched, so it does validate.</p>
-<h2>If you want to remove the handset: the bus is request/response</h2>
-<p>This one surprised me. <strong>All 426 status frames in the button capture arrived 0.1 ms after a poll</strong>
-from the handset (p90 0.2 ms). The unit does not talk on its own — remove the handset and it goes
-completely silent, which freezes every sensor <em>and</em> breaks verify-and-retry (each command retries
-three times and never confirms). Confirmed on the bench: handset unplugged, polling off → 0 frames
-received, 0 transmitted.</p>
-<p>So remote-less operation is a firmware job:</p>
+<p><code>(1−p)^n</code> with p ≈ 0.38 fits every point. A command that needs pressing twice is therefore the
+expected result, not a fault — and a clean 0/20 at six repeats still implies ~6 % miss.</p>
+<p>The firmware uses <strong>verify-and-retry</strong> rather than a larger blind burst: 6 identical frames at 120 ms
+(spacing must exceed one bus cycle or the repeats collapse into one attempt), then a 1.2 s wait, then
+a re-send only if the unit's <em>returned</em> state does not match. Normal case 0.66 s; two attempts ~0.3 %
+miss, three ~0.02 %. Matching that with a fixed burst needs ~14 frames and 1.5 s on every command. One
+script, <code>tx_burst</code>, writes to the bus; one script, <code>tx_apply</code>, owns the retry policy. Measured: 20/20
+commands ended in the requested state, with the retry firing on 2 of 20.</p>
+<p>Frames are <strong>absolute, never toggles</strong>: <code>01 01 01</code> = on, <code>01 01 00</code> = off. A toggle drifts out of sync
+the first time a command is lost or the handset is used. The negative test passes as well: an
+out-of-range setpoint (<code>01 05 C8 …</code>) leaves the unit's state untouched, so commands are validated.</p>
+<h2>Removing the handset: the bus is request/response</h2>
+<p><strong>All 426 status frames in the button capture arrived 0.1 ms after a poll</strong> from the handset (p90
+0.2 ms). The unit does not transmit spontaneously: with the handset removed it is completely silent,
+which freezes every sensor <em>and</em> breaks verify-and-retry, because each command retries three times and
+never confirms. Measured on the bench: handset unplugged, polling off → 0 frames received, 0
+transmitted.</p>
+<p>Remote-less operation is therefore a firmware change:</p>
 <ol>
 <li><strong>Poll emitter</strong> — <code>interval: 60ms</code> sends <code>01 00 00 &lt;RH&gt; &lt;degC&gt; 00 00 00</code> (~17/s, matching the
-   handset's observed rate). Result: 16.2 frames/s back, 97 % reply rate, 0 bus errors.</li>
-<li><strong>Feed it our own numbers</strong> — bytes 3–4 of the poll <em>are</em> the remote's readings, and with the
-   source set to remote they are what the humidistat regulates on. Two <code>platform: homeassistant</code>
-   sensors import <code>sensor.crawlspace_humidity_average</code> / <code>..._temperature_average</code>; HA does the
-   averaging, so the unit regulates on a crawlspace average instead of one sensor's local spot.</li>
+   handset's observed rate). Result: 16.2 frames/s returned, 97 % reply rate, 0 bus errors.</li>
+<li><strong>Supplied values</strong> — bytes 3–4 of the poll <em>are</em> the remote's readings, and with the source set to
+   remote they are what the humidistat regulates on. Two <code>platform: homeassistant</code> sensors import
+   <code>sensor.crawlspace_humidity_average</code> / <code>..._temperature_average</code>, so Home Assistant performs the
+   averaging and the unit regulates on a crawlspace average instead of one sensor's local reading.</li>
 <li><strong>Fallback chain</strong> — fresh HA value (&lt;120 s, in range) → the unit's own reported reading → 50 %/20 °C.
-   An HA outage degrades to normal internal-sensor behaviour instead of nonsense.</li>
+   An HA outage degrades to normal internal-sensor behaviour rather than to invalid data.</li>
 </ol>
-<p>Gating: it sits behind a <code>Remote emulation</code> switch, <code>restore_mode: ALWAYS_OFF</code>. <strong>Never poll with the
-handset plugged in</strong> — two pollers on one bus fight and the unit may answer either one. Turn the
-switch off <em>before</em> plugging the handset back. Commands carry the same fed values, so the unit sees
-one consistent "remote" across polls and commands.</p>
-<p>Proof it works: with the handset physically unplugged, 5/5 commands (power on, setpoint, source,
-setpoint, power off) confirmed from the unit's own replies — <code>Power</code> is <code>optimistic: false</code> and is
-published <em>only</em> from received status frames, so this is not an echo of our own traffic.</p>
-<h2>Small things worth knowing</h2>
+<p>Gating: the poller sits behind a <code>Remote emulation</code> switch with <code>restore_mode: ALWAYS_OFF</code>. The
+handset must not be connected while polling — two pollers on one bus contend, and the unit may answer
+either. The switch is turned off <em>before</em> the handset is reconnected. Command frames carry the same
+supplied values, so the unit sees one consistent "remote" across polls and commands.</p>
+<p>Verification: with the handset physically unplugged, 5/5 commands (power on, setpoint, source,
+setpoint, power off) were confirmed from the unit's own replies. <code>Power</code> is <code>optimistic: false</code> and is
+published <em>only</em> from received status frames, so the traffic is not an echo of the transmitted polls.</p>
+<h2>Additional findings</h2>
 <ul>
-<li>Setpoints <strong>are</strong> accepted while the unit is off. I claimed otherwise early on and it was wrong —
-  the evidence was one frame sent before I understood the 62 % single-frame miss rate. Repeat a
-  negative result enough times to clear the known failure rate before writing "the device ignores X
-  in state Y" into a record.</li>
-<li>Auto-restart after mains loss works: the unit came back on and resumed dehumidifying by itself.</li>
-<li>50 kbit/s first, then 125. Deriving it from an oscilloscope is more reliable than cycling rates.</li>
-<li>Renaming the ESPHome device does <strong>not</strong> rename existing HA entity IDs — they are sticky. Decide
-  the name before adoption (<code>sensor.dehumidifier_*</code>), or budget a UI rename pass.</li>
-<li>Keep the packaging and the return window until the write path is proven. Read-only success does
+<li>Setpoints <strong>are</strong> accepted while the unit is off. An earlier record claimed otherwise; that
+  conclusion rested on a single frame sent before the 62 % single-frame miss rate was known. A
+  negative result must be repeated enough times to clear the known failure rate before concluding that
+  a device ignores a command in a given state.</li>
+<li>Auto-restart after mains loss works: the unit returned on and resumed dehumidifying by itself.</li>
+<li>50 kbit/s first, then 125. Deriving the rate from an oscilloscope is more reliable than cycling them.</li>
+<li>The pump is <strong>momentary</strong> (~28 s, self-terminating), hence a button rather than a switch. The
+  integral pump lifts 19.6 ft, so the drain route must be established before it is tested.</li>
+<li>Renaming the ESPHome device does <strong>not</strong> rename existing Home Assistant entity IDs — they are
+  sticky. Decide the name before adoption (<code>sensor.dehumidifier_*</code>), or budget a UI rename pass.</li>
+<li>Retain the packaging and the return window until the write path is proven. Read-only success does
   not prove control, and revisions differ across this family.</li>
-<li>Don't trust the published field map for a sibling model. Same family, same mainboard, different
-  controller revision, shifted bytes — establish the layout on the delivered unit.</li>
+<li>The published field map and the printed humidity range do not transfer between sibling models: same
+  family and possibly the same mainboard, different controller revision, shifted bytes. Establish the
+  layout on the delivered unit.</li>
 </ul>
 <blockquote><strong>Status:</strong> bench work complete. Read-only decode, all five handset commands, diagnostics, and
-remote-less polling with HA-averaged humidity all verified. Remaining is the physical install
-(Ethernet, crawlspace mounting, 5 V supply on the unit's circuit) and a two-week verification run.</blockquote>
+remote-less polling with Home Assistant-averaged humidity are verified.</blockquote>
 <footer>Compiled 2026-12-06 from the project records in <code>crawlspace-moisture-remediation</code>. Protocol findings apply to the controller revision noted above — verify the byte map on your own unit before trusting it.</footer>
 </main></body></html>

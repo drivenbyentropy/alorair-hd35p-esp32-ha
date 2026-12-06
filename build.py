@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the GitHub Pages site for the HD35P CAN write-up.
+"""Build the GitHub Pages site for the HD35P CAN integration notes.
 
-Source of truth: ../documents/forum-post-hd35p.md (the reviewed draft).
+Source of truth: ../documents/forum-post-hd35p.md
 Outputs into this directory:
   index.html   self-contained page (GitHub Pages serves it at /)
   README.md    the same content as the repo landing page
@@ -22,11 +22,11 @@ TPL = Path(
     "/opt/data/profiles/projects/skills/productivity/project-report-publishing/templates/report-page.html"
 )
 
+PAGE_URL = "https://drivenbyentropy.github.io/alorair-hd35p-esp32-ha/"
 TITLE = "AlorAir Sentinel HD35P over CAN — ESPHome + Home Assistant"
 SUBTITLE = (
     "Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: "
-    "RJ45 CAN tap, ESPHome bridge, decoded protocol, 20 entities. "
-    "Verified on the bench, December 2026."
+    "RJ45 CAN tap, ESPHome bridge, decoded protocol, 20 entities."
 )
 FOOTER = (
     "Compiled {date} from the project records in "
@@ -36,63 +36,55 @@ FOOTER = (
 )
 
 
-def body_from_markdown() -> str:
+def split_source() -> tuple[str, str]:
+    """Return (h1_text, body_markdown) with the leading H1 removed.
+
+    The H1 titles the README; the page header supplies its own title, so the
+    body is what both outputs share.
+    """
     text = SRC.read_text(encoding="utf-8")
     lines = text.splitlines()
-    # Drop the leading H1 and the "Draft post for ..." italic line: the page
-    # header supplies both. Keep everything from the first real paragraph on.
-    while lines and (lines[0].startswith("# ") or not lines[0].strip()):
-        lines.pop(0)
-    while lines and (lines[0].startswith("*") and lines[0].rstrip().endswith("*")):
-        lines.pop(0)
+    h1 = ""
     while lines and not lines[0].strip():
         lines.pop(0)
-    md = "\n".join(lines)
+    if lines and lines[0].startswith("# "):
+        h1 = lines.pop(0)[2:].strip()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    return h1, "\n".join(lines)
+
+
+def render_html(body_md: str) -> str:
     html = markdown.markdown(
-        md, extensions=["tables", "fenced_code", "sane_lists", "attr_list"]
+        body_md, extensions=["tables", "fenced_code", "sane_lists", "attr_list"]
     )
-    # Drop the terminal "Status:" paragraph into a footer-ish block instead of
-    # leaving it buried at the end of the last section.
-    html = re.sub(
+    # Lift the closing "Status:" paragraph into a blockquote so the page ends on
+    # the state of the work rather than mid-section.
+    return re.sub(
         r"<p><strong>Status:</strong>(.*?)</p>",
         r'<blockquote><strong>Status:</strong>\1</blockquote>',
         html,
         flags=re.S,
     )
-    return html
 
 
 def main() -> None:
-    body = body_from_markdown()
+    h1, body_md = split_source()
+
     page = TPL.read_text(encoding="utf-8")
     page = page.replace("{{TITLE}}", TITLE)
     page = page.replace("{{SUBTITLE}}", SUBTITLE)
-    page = page.replace("{{BODY}}", body)
-    page = page.replace(
-        "{{FOOTER}}",
-        FOOTER.format(date=datetime.date.today().isoformat()),
-    )
+    page = page.replace("{{BODY}}", render_html(body_md))
+    page = page.replace("{{FOOTER}}", FOOTER.format(date=datetime.date.today().isoformat()))
     # Finished text, so no Draft badge on the published page.
     page = page.replace('<span class="badge">Draft</span>\n', "")
-
     (HERE / "index.html").write_text(page, encoding="utf-8")
 
-    readme = SRC.read_text(encoding="utf-8")
-    readme = re.sub(
-        r"^\*Draft post[^\n]*\n",
-        "**Rendered page:** https://drivenbyentropy.github.io/alorair-hd35p-esp32-ha/\n\n"
-        "Write-up of a working local ESPHome/Home Assistant integration for the "
-        "AlorAir Sentinel HD35P (non-Wi-Fi) crawlspace dehumidifier over its RJ45 "
-        "CAN remote port.\n\n"
-        "Originally prepared for the [Home Assistant community thread]"
-        "(https://community.home-assistant.io/t/automate-alorair-sentinel-hd55-dehumidifier/306084).\n",
-        readme,
-        count=1,
-        flags=re.M,
-    )
+    readme = f"# {h1}\n\n**Rendered page:** {PAGE_URL}\n\n{body_md}\n"
     (HERE / "README.md").write_text(readme, encoding="utf-8")
     (HERE / ".nojekyll").write_text("", encoding="utf-8")
 
+    print(f"title:      {h1}")
     print(f"index.html  {len(page):>7} bytes")
     print(f"README.md   {len(readme):>7} bytes")
     print("tables in page:", page.count("<table>"))
