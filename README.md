@@ -1,4 +1,4 @@
-# HD35P (35-pint non-Wi-Fi Sentinel) over CAN — ESPHome + Home Assistant
+# HD35P (non-Wi-Fi Sentinel) over CAN — ESPHome + Home Assistant
 
 **Rendered page:** https://drivenbyentropy.github.io/alorair-hd35p-esp32-ha/
 
