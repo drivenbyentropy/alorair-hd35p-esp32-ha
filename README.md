@@ -4,7 +4,9 @@
 
 Two-way local control of an **AlorAir Sentinel HD35P** (35-pint crawlspace unit, non-Wi-Fi, wired
 remote jack) is working with ESPHome + Home Assistant, with no cloud dependency. The HD55P/HD55S work
-in the Home Assistant forum thread and EiNSTeiN's repository provided the starting point, but the
+in the [Home Assistant community thread](https://community.home-assistant.io/t/automate-alorair-sentinel-hd55-dehumidifier/306084)
+and [EiNSTeiN's esphome-alorair-sentinel-hd55p repository](https://github.com/EiNSTeiN-/esphome-alorair-sentinel-hd55p)
+provided the starting point, but the
 HD35P is a **different controller revision**: 50 kbit/s, and the byte map is shifted relative to the
 published HD35P documents. The following describes what works on the delivered unit, including fields
 that are not documented elsewhere.
