@@ -26,9 +26,6 @@ that are not documented elsewhere.
 | Capacity | 35 PPD @ 80 °F / 60 % RH — and **23 PPD @ 65 °F / 60 % RH** |
 | Approval | ETL Intertek **4007648**, conforms to UL 60335-1 / -2-40, CSA C22.2 No. 60335-1 / -2-40 |
 
-The 23 PPD at 65 °F rating matters in a cold crawlspace: a 34 % capacity loss at the temperature
-typical of mid-winter. It also explains why runtime, rather than setpoint, is what rises in winter.
-
 The published specification gives a humidistat range of 25–80 % in 5 % steps, while this unit's
 setpoint value on the bus runs **35–90 in 1 % steps**, with 34 meaning continuous mode. Both the range
 and the field map were taken from this machine, not from the manual.
