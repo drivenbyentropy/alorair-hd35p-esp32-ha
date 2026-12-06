@@ -1,0 +1,509 @@
+# Shared ESPHome configuration for the AlorAir Sentinel HD35P CAN bridge.
+#
+# This file carries the board definition, the API/OTA blocks, the whole CAN
+# protocol implementation, and every entity. It holds no network configuration:
+# pick a transport wrapper and let it include this file.
+#
+#   esphome/dehumidifier-hd35p-wifi.yaml    -> WiFi (bench / first flash)
+#   esphome/dehumidifier-hd35p-ethernet.yaml -> Ethernet (permanent install)
+#
+# Do not include both wrappers in one build, and do not combine wifi: and
+# ethernet: here without a `network:` priority list -- ESPHome requires it on
+# ESP32 because the two interfaces cannot both be primary.
+#
+esp32:
+  board: esp32-evb
+  framework:
+    type: esp-idf
+
+logger:
+  # Back to DEBUG now that the decoder publishes values: the payload bytes were
+  # only ever needed to work out the map. Logging them at VERBOSE flooded WiFi
+  # and starved the CAN receive task (78 "frames might be dropped" warnings in a
+  # 173 s capture). Sensor publishes still show at DEBUG, which is all we need.
+  level: DEBUG
+  logs:
+    canbus: DEBUG
+
+api:
+  reboot_timeout: 0s
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+
+# --- Decoded values (read-only) ---------------------------------------------
+# Status frame layout, verified on this unit 2026-12-05:
+#   b0 RH %   b1 setpoint %   b2 constant 50 (unknown)   b3 room temp C
+#   b4 evaporator/coil temp C (drops to ~3-4 C while running)   b5 status bits
+# Status bits CONFIRMED: 0x01 demand, 0x08 continuous, 0x10 pump, 0x40 sensor source.
+# 0x20 is NOT the fan -- with the unit running and the fan physically on, byte 5 read
+# 0x01 (demand only). 0x20 has only ever been observed appearing AFTER a power-off and
+# persisting for tens of seconds, so it looks like a post-off timer/cooldown latch. It is
+# deliberately not exposed as an entity; read the raw Status byte if it ever matters.
+
+sensor:
+  - platform: template
+    id: hd_rh
+    name: "Humidity"
+    unit_of_measurement: "%"
+    device_class: humidity
+    state_class: measurement
+    accuracy_decimals: 0
+  - platform: template
+    id: hd_temp
+    name: "Temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+  - platform: template
+    id: hd_coil_temp
+    name: "Coil temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+  # Values pushed FROM Home Assistant (the crawlspace average is computed there).
+  # internal: true -> they are plumbing, not entities in their own right.
+  - platform: homeassistant
+    id: ha_rh
+    entity_id: sensor.crawlspace_humidity_average
+    internal: true
+    on_value:
+      - lambda: id(ha_rh_ms) = millis();
+  - platform: homeassistant
+    id: ha_tp
+    entity_id: sensor.crawlspace_temperature_average
+    internal: true
+    on_value:
+      - lambda: id(ha_tp_ms) = millis();
+  - platform: template
+    id: hd_fed_rh
+    name: "Fed humidity"
+    unit_of_measurement: "%"
+    device_class: humidity
+    state_class: measurement
+    accuracy_decimals: 0
+  - platform: template
+    id: hd_remote_rh
+    name: "Remote humidity"
+    unit_of_measurement: "%"
+    device_class: humidity
+    state_class: measurement
+    accuracy_decimals: 0
+  - platform: template
+    id: hd_remote_temp
+    name: "Remote temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+  - platform: template
+    id: hd_status_raw
+    name: "Status byte"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+  - platform: template
+    id: hd_b6
+    name: "Byte 6 compressor"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+  - platform: template
+    id: hd_b7
+    name: "Byte 7 ready"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+
+binary_sensor:
+  - platform: template
+    id: hd_demand
+    name: "Dehumidifying"
+    device_class: running
+  - platform: template
+    id: hd_ready
+    name: "Unit ready"
+    entity_category: diagnostic
+  - platform: template
+    id: hd_compressor
+    name: "Compressor"
+    device_class: running
+  - platform: template
+    id: hd_pump
+    name: "Pump"
+    device_class: running
+  - platform: template
+    id: hd_fan
+    name: "Fan"
+    device_class: running
+
+canbus:
+  - platform: esp32_can
+    id: can0
+    tx_pin: GPIO5
+    rx_pin: GPIO35
+    can_id: 0x123
+    bit_rate: 50kbps        # documented HD35P rate. 125k was silent on 2026-12-05.
+    max_frames_per_loop: 200
+    # FIRST TRANSMIT BUILD 2026-12-05. NORMAL puts the transceiver on ACK duty for a
+    # bus it has only ever watched. Revert to LISTENONLY if anything misbehaves.
+    mode: NORMAL
+
+    on_frame:
+      - can_id: 0x123
+        then:
+          - lambda: |-
+              // Two frame types share ID 0x123. Byte 0 == 0x01 marks the remote's
+              // own keypad/poll frame (carries the remote's sensor and any button
+              // code) -- ignore it for unit state. Anything else is the unit's
+              // status frame. Filtering here is why the YAML `can_id:` (a send
+              // id only) does not hide these frames from us.
+              if (x.size() < 8) return;
+              if (x[0] == 0x01) {
+                // Remote handset's own frame. Bytes 3-4 are ITS sensor readings, which
+                // the unit may regulate from if the sensor source is set to remote.
+                // Keeping them means we can SEE both locations, and it is the only way
+                // to tell which source is actually active.
+                id(hd_remote_rh).publish_state(x[3]);
+                id(hd_remote_temp).publish_state(x[4]);
+                return;
+              }
+
+              id(hd_rh).publish_state(x[0]);
+              // When we are NOT acting as the remote, pass the unit's own readings
+              // straight back out; when we ARE polling, the poll interval owns these.
+              if (!id(poll_emu).state) {
+                id(fed_rh_v) = x[0];
+                id(fed_tp_v) = x[3];
+                id(hd_fed_rh).publish_state(id(fed_rh_v));
+              }
+              id(hd_setpoint_sp).publish_state(x[1]);   // CAN is the only source of truth
+              id(hd_temp).publish_state(x[3]);
+              id(hd_coil_temp).publish_state(x[4]);
+              id(hd_status_raw).publish_state(x[5]);
+              id(hd_b6).publish_state(x[6]);
+              id(hd_b7).publish_state(x[7]);
+
+              id(hd_demand).publish_state((x[5] & 0x01) != 0);
+              bool cont_now = (x[5] & 0x08) != 0;
+              id(hd_continuous).publish_state(cont_now);
+              // While NOT continuous, the reported setpoint is a real user setpoint --
+              // remember it, because exiting continuous means writing one back.
+              if (!cont_now && x[1] >= 35 && x[1] <= 90) id(sp_before_cont) = x[1];
+              id(hd_pump).publish_state((x[5] & 0x10) != 0);
+              // BYTE 6 IS A BITFIELD (established 2026-12-05 from ~1000 captured frames):
+              //   bit 0x04 = compressor actually running. It is set only when demand is
+              //   present AND the compressor is not held off by the 0x20 protection window
+              //   (status 0x21 = demand but held off -> 0x10; status 0x01 = running -> 0x14).
+              //   bit 0x10 = constant in every frame ever captured.
+              // This is a better health signal than "dehumidifying": demand without the
+              // compressor bit means the unit is calling but not cooling.
+              id(hd_compressor).publish_state((x[6] & 0x04) != 0);
+              // BYTE 7 bit 0x20 = startup/ready. Clear for ~3 s after a cold start
+              // (measured by mains power cycle 2026-12-05), set at all other times.
+              // Nothing else in byte 7 ever varied across ~5,000 frames.
+              id(hd_ready).publish_state((x[7] & 0x20) != 0);
+              // FAN: the unit does NOT report it. Measured 2026-12-05: 60 s after the
+              // compressor demand cleared (POWER off at t=19.9) the fan audibly stopped at
+              // t=80, and NO byte changed at that instant. 0x20 is not the fan either -- it
+              // stayed set for the whole 94 s the unit was off and cleared ~23 s AFTER
+              // power-on, i.e. a compressor protection timer.
+              // So the fan is derived from the unit's fixed 60 s post-demand run-on, which
+              // the user measured directly. Re-time this if the fan delay is ever changed.
+              static uint32_t fan_run_until = 0;
+              static bool last_demand = false;
+              bool demand_now = (x[5] & 0x01) != 0;
+              if (last_demand && !demand_now) fan_run_until = millis() + 60000;  // 60 s run-on
+              last_demand = demand_now;
+              id(hd_fan).publish_state(demand_now || (millis() < fan_run_until));
+              id(hd_remote_sensor).publish_state((x[5] & 0x40) != 0);
+              // Power: on = demand (0x01) or satisfied/idle (0x02). See the switch block.
+              id(hd_power).publish_state((x[5] & 0x03) != 0);
+
+# --- Control test: setpoint only --------------------------------------------
+# Frame replayed verbatim from the capture, only the value byte changed:
+#   01 05 <setpoint> <remote RH> <remote degC> 00 00 00
+# Bytes 3-4 are the remote's OWN sensor readings, so they are filled with the
+# unit's current values rather than zeros -- a zeroed frame can be read as a 0 %
+# remote reading if M has the sensor source set to remote.
+# Buttons, not a slider, so exactly ONE frame leaves the node per press.
+# --- Setpoint: the real control (proven 2026-12-05) --------------------------
+# optimistic: false is essential -- the published value must come from the unit's
+# status frame, never from what we asked for. A command the unit rejects then
+# simply leaves the entity showing the truth.
+number:
+  - platform: template
+    id: hd_setpoint_sp
+    name: "Setpoint"
+    optimistic: false
+    unit_of_measurement: "%"
+    min_value: 35          # 35 is the hard floor: 34 means CONTINUOUS MODE
+    max_value: 90          # confirmed by the user: 90 is the handset maximum
+    step: 1
+    set_action:
+      - lambda: |-
+          uint8_t val = (uint8_t) x;
+          if (val < 35) {                       // never emit 34: that is continuous
+            ESP_LOGW("tx", "refusing setpoint %u (below 35 = continuous mode)", val);
+            return;
+          }
+          if (val > 90) {
+            ESP_LOGW("tx", "refusing setpoint %u (above the 90 maximum)", val);
+            return;
+          }
+          uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
+          uint8_t tp = id(fed_tp_v);
+          id(tx_frame) = {0x01, 0x05, val, rh, tp, 0x00, 0x00, 0x00};
+          id(tx_mode) = 0; id(tx_target) = val;   // verify: reported setpoint
+          id(tx_apply)->execute();
+# --- Power: the on/off switch ------------------------------------------------
+# State rule derived from observation, NOT from optimism:
+#   off settled 0x00 | off just after power-off 0x20   -> both have neither 0x01 nor 0x02
+#   on  satisfied 0x22 | on dehumidifying 0x01 | on just powered on 0x21 -> always one of them
+# so "on" = (status & 0x03) != 0. Power itself is absolute, never a toggle:
+#   01 01 01 = ON   01 01 00 = OFF
+# restore_mode DISABLED is a safety rule, not tidiness: any other mode makes the node
+# COMMAND THE APPLIANCE at boot, before it has any idea what state the unit is in.
+switch:
+  - platform: template
+    id: hd_power
+    name: "Power"
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: |-
+          uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
+          uint8_t tp = id(fed_tp_v);
+          id(tx_frame) = {0x01, 0x01, 0x01, rh, tp, 0x00, 0x00, 0x00};
+          id(tx_mode) = 1; id(tx_target) = 1;     // verify: power state
+          ESP_LOGW("tx", "POWER ON requested");
+          id(tx_apply)->execute();
+    turn_off_action:
+      - lambda: |-
+          uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
+          uint8_t tp = id(fed_tp_v);
+          id(tx_frame) = {0x01, 0x01, 0x00, rh, tp, 0x00, 0x00, 0x00};
+          id(tx_mode) = 1; id(tx_target) = 0;
+          ESP_LOGW("tx", "POWER OFF requested");
+          id(tx_apply)->execute();
+
+  # --- Continuous mode -------------------------------------------------------
+  # Continuous is NOT a command: it is setpoint 34, below the 35 floor. So turning
+  # it on writes 34, and turning it off writes a VALID setpoint back -- the one the
+  # unit was last using, remembered in sp_before_cont. State comes from status 0x08.
+  - platform: template
+    id: hd_continuous
+    name: "Continuous mode"
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: |-
+          uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
+          uint8_t tp = id(fed_tp_v);
+          id(tx_frame) = {0x01, 0x05, 0x22, rh, tp, 0x00, 0x00, 0x00};  // 34 = continuous
+          id(tx_mode) = 2; id(tx_target) = 1;     // verify: continuous bit
+          ESP_LOGW("tx", "CONTINUOUS ON (setpoint 34)");
+          id(tx_apply)->execute();
+    turn_off_action:
+      - lambda: |-
+          uint8_t sp = id(sp_before_cont);
+          if (sp < 35 || sp > 90) sp = 50;      // never write a continuous value back
+          uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
+          uint8_t tp = id(fed_tp_v);
+          id(tx_frame) = {0x01, 0x05, sp, rh, tp, 0x00, 0x00, 0x00};
+          id(tx_mode) = 2; id(tx_target) = 0;
+          ESP_LOGW("tx", "CONTINUOUS OFF -> restore setpoint %u", sp);
+          id(tx_apply)->execute();
+
+  # --- Sensor source ---------------------------------------------------------
+  # Chooses which sensor the unit's OWN humidistat regulates from: its internal one,
+  # or the sensor in the handset (which can sit 25 ft away at the far end of the
+  # crawlspace). Frames are absolute: 01 04 01 sets status bit 0x40, 01 04 00 clears it.
+  # VERIFIED BY BEHAVIOUR 2026-12-05: with setpoint 54 between the unit's own reading
+  # (59) and the handset's (49), 0x40 SET left the unit SATISFIED and 0x40 CLEAR made it
+  # dehumidify. So 01 04 01 = regulate from the handset's sensor, 01 04 00 = from the
+  # unit's own. Note the unit still REPORTS its internal RH either way -- the source
+  # changes what the humidistat acts on, not what the status frame shows.
+  - platform: template
+    id: hd_remote_sensor
+    name: "Remote sensor"
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: |-
+          uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
+          uint8_t tp = id(fed_tp_v);
+          id(tx_frame) = {0x01, 0x04, 0x01, rh, tp, 0x00, 0x00, 0x00};
+          id(tx_mode) = 3; id(tx_target) = 1;     // verify: 0x40 bit
+          ESP_LOGW("tx", "SENSOR SOURCE -> 01 (0x40 set)");
+          id(tx_apply)->execute();
+    turn_off_action:
+      - lambda: |-
+          uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
+          uint8_t tp = id(fed_tp_v);
+          id(tx_frame) = {0x01, 0x04, 0x00, rh, tp, 0x00, 0x00, 0x00};
+          id(tx_mode) = 3; id(tx_target) = 0;
+          ESP_LOGW("tx", "SENSOR SOURCE -> 00 (0x40 clear)");
+          id(tx_apply)->execute();
+
+  # --- Remote emulation ------------------------------------------------------
+  # Turning this ON makes the node poll the unit ~17x/s, which is what makes the
+  # unit speak at all (its status frame is a REPLY to a poll -- measured 0.1 ms
+  # after one, 426/426 frames).
+  # ONLY enable this with the physical handset DISCONNECTED. Two pollers on one
+  # bus fight, and the unit may answer either.
+  # ALWAYS_OFF so a reboot never starts polling on its own -- this switch commands
+  # nothing, but silently taking over the bus after a restart would be a nasty
+  # surprise with the handset still plugged in.
+  - platform: template
+    id: poll_emu
+    name: "Remote emulation"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - lambda: ESP_LOGW("poll", "POLLING ENABLED -- physical handset must be unplugged");
+    on_turn_off:
+      - lambda: ESP_LOGW("poll", "POLLING DISABLED -- unit will go silent unless a handset is attached");
+
+# --- Drain pump --------------------------------------------------------------
+# The pump is MOMENTARY, not a state: 01 02 01 runs it for ~28 s and status bit 0x10
+# clears by itself, so this is a button, not a switch. Pressing it physically moves
+# water -- the drain line must be routed somewhere sensible before it is used.
+button:
+  - platform: template
+    id: run_pump
+    name: "Run drain pump"
+    on_press:
+      - lambda: |-
+          uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
+          uint8_t tp = id(fed_tp_v);
+          id(tx_frame) = {0x01, 0x02, 0x01, rh, tp, 0x00, 0x00, 0x00};
+          id(tx_mode) = 4; id(tx_target) = 1;     // verify: pump bit goes true
+          ESP_LOGW("tx", "DRAIN PUMP requested (~28 s run)");
+          id(tx_apply)->execute();
+
+# --- Transmit machinery ------------------------------------------------------
+# MEASURED 2026-12-05 (96-command grid + 100-command sweep): per-frame acceptance
+# is ~38 %, so a one-shot frame lands about 1 in 3 and P(miss) = 0.62^n.
+#   6 repeats @ 120 ms = 5.7 % miss, 0.66 s   <- the old, blind approach
+#   ~14 repeats       = 0.1 % miss, but 1.5 s on EVERY command
+# Spacing must exceed one bus cycle (~120 ms at ~22 frames/s) or the repeats all
+# land in the same blind slot and behave like one attempt.
+#
+# So: a short burst, then VERIFY against the unit's own reported state, and re-send
+# only if it did not take. Normal case costs one burst (~0.66 s); a miss is retried
+# instead of being silently lost. Two attempts ~0.3 % miss, three ~0.02 %.
+# Every command sets tx_frame + tx_mode + tx_target and fires tx_apply; there is
+# exactly one path to the bus and one place where the retry policy lives.
+globals:
+  - id: tx_frame
+    type: std::vector<uint8_t>
+    restore_value: false
+  - id: tx_mode              # 0 setpoint, 1 power, 2 continuous, 3 source, 4 pump
+    type: int
+    restore_value: false
+  - id: tx_target            # what the unit should report afterwards
+    type: int
+    restore_value: false
+  - id: tx_tries
+    type: int
+    restore_value: false
+  - id: fed_rh_v             # humidity we put in bytes 3 of every frame we send
+    type: uint8_t
+    restore_value: false
+    initial_value: "50"
+  - id: fed_tp_v             # temperature for bytes 4
+    type: uint8_t
+    restore_value: false
+    initial_value: "20"
+  - id: ha_rh_ms             # when HA last delivered an averaged humidity
+    type: uint32_t
+    restore_value: false
+  - id: ha_tp_ms
+    type: uint32_t
+    restore_value: false
+  - id: sp_before_cont       # setpoint to restore when continuous is switched off
+    type: uint8_t
+    restore_value: false
+    initial_value: "50"
+
+script:
+  # one burst: 6 identical frames, spaced longer than the bus cycle
+  - id: tx_burst
+    mode: restart
+    then:
+      - repeat:
+          count: 6
+          then:
+            - lambda: |-
+                auto err = id(can0).send_data(0x123, false, id(tx_frame));
+                char hex[32] = {0};
+                for (size_t i = 0; i < id(tx_frame).size(); i++)
+                  snprintf(hex + i*3, 4, "%02X ", id(tx_frame)[i]);
+                ESP_LOGW("tx", "TX [%s] err=%d", hex, (int) err);
+            - delay: 120ms
+
+  # burst -> verify -> retry, up to 3 attempts
+  - id: tx_apply
+    mode: restart                     # a newer command supersedes an in-flight retry
+    then:
+      - lambda: id(tx_tries) = 0;
+      - while:
+          condition:
+            lambda: |-
+              if (id(tx_tries) >= 3) return false;
+              // true = "state does not match yet, keep going"
+              switch (id(tx_mode)) {
+                case 0: {                 // setpoint: NaN before the first frame is not a match
+                  float c = id(hd_setpoint_sp).state;
+                  return !(fabsf(c - (float) id(tx_target)) <= 0.5);
+                }
+                case 1: return id(hd_power).state != (id(tx_target) != 0);
+                case 2: return id(hd_continuous).state != (id(tx_target) != 0);
+                case 3: return id(hd_remote_sensor).state != (id(tx_target) != 0);
+                case 4: return !id(hd_pump).state;   // momentary: success = it started
+              }
+              return false;
+          then:
+            - lambda: id(tx_tries)++;
+            - script.execute: tx_burst
+            # burst takes 720 ms; wait past it, then re-check
+            - delay: 1200ms
+
+# --- Poll emitter -----------------------------------------------------------
+# Frame replayed verbatim from the capture: 01 00 00 <RH> <degC> 00 00 00
+# Bytes 3-4 are THE REMOTE'S OWN READINGS, and when the sensor source is set to
+# remote these are what the humidistat regulates on. So this is the hook for
+# feeding the unit a crawlspace average instead of one sensor's local reading.
+# Value priority: fresh HA average -> unit's own reading -> safe default.
+# Long lines/logging are deliberately avoided here; this runs ~17x a second.
+interval:
+  - interval: 60ms
+    then:
+      - lambda: |-
+          if (!id(poll_emu).state) return;      // never poll alongside a real handset
+
+          float h = id(ha_rh).state;
+          bool h_ok = (millis() - id(ha_rh_ms) < 120000) && h >= 0 && h <= 100;
+          if (!h_ok) h = id(hd_rh).state;        // fall back to the unit's own sensor
+          if (!(h >= 0 && h <= 100)) h = 50;     // and to a safe value if that is NaN too
+
+          float t = id(ha_tp).state;
+          bool t_ok = (millis() - id(ha_tp_ms) < 120000) && t > -40 && t < 80;
+          if (!t_ok) t = id(hd_temp).state;
+          if (!(t > -40 && t < 80)) t = 20;
+
+          id(fed_rh_v) = (uint8_t) h;
+          id(fed_tp_v) = (uint8_t) t;
+
+          static uint8_t last_pub = 255;
+          if (id(fed_rh_v) != last_pub) {
+            last_pub = id(fed_rh_v);
+            id(hd_fed_rh).publish_state(id(fed_rh_v));
+            id(hd_remote_rh).publish_state(id(fed_rh_v));   // we ARE the remote now
+            id(hd_remote_temp).publish_state(id(fed_tp_v));
+          }
+
+          std::vector<uint8_t> f = {0x01, 0x00, 0x00, id(fed_rh_v), id(fed_tp_v), 0x00, 0x00, 0x00};
+          id(can0).send_data(0x123, false, f);

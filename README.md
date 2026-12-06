@@ -78,8 +78,8 @@ The correct state, checked with the unit running and a DC voltmeter, black probe
 
 `board: esp32-evb`, `framework: esp-idf`, ESPHome 2026.10.1. Onboard CAN is **TX GPIO5 / RX GPIO35**.
 Ethernet is LAN8720 (`mdc 23`, `mdio 18`, `clk GPIO0 CLK_EXT_IN`, `phy_addr 0`; add `power_pin: GPIO12`
-only if the PHY refuses to link). Flashing is over USB (CH340) with `esphome run ecan-hd35p.yaml` —
-no serial pads, no soldering, and OTA afterwards.
+only if the PHY refuses to link). Flashing is over USB (CH340) — no serial pads, no soldering — and OTA afterwards. The commands are in
+[Flashing](#flashing) below.
 
 ```yaml
 canbus:
@@ -96,6 +96,129 @@ canbus:
 The frame set was captured passively with the handset attached. Payload bytes appear in the log only at
 VERBOSE level; DEBUG shows frame headers alone. The `max_frames_per_loop: 200` in the configuration
 above is required to keep up with the bus rate.
+
+## Repository contents
+
+| Path | What it is |
+|---|---|
+| `esphome/common.yaml` | board, API/OTA, the whole CAN protocol and every entity — no network config |
+| `esphome/dehumidifier-hd35p-wifi.yaml` | WiFi build: includes `common.yaml`, used for the bench and the first USB flash |
+| `esphome/dehumidifier-hd35p-ethernet.yaml` | Ethernet build: includes `common.yaml`, used for the permanent install |
+| `esphome/secrets.example.yaml` | the values the configurations expect |
+| `wiring.svg` | the diagram on this page, as a standalone file |
+| `tools/parse_canbus_log.py` | turns an ESPHome CAN verbose log into a table of distinct payloads |
+| `tools/record_entity_states.py` | records entity transitions through the API, with a t=0 baseline |
+| `build.py` | regenerates this page and the README from the markdown source |
+| `index.html` | this page |
+
+The protocol code lives in one file and the two transports are thin wrappers, so a change to a decode or
+a command cannot diverge between WiFi and Ethernet. Neither wrapper defines both interfaces: ESP32 needs
+a `network:` priority list to run them together, and nothing here needs that.
+
+No keys, host addresses or captures are committed: `.gitignore` excludes `secrets.yaml`, `.esphome/`,
+firmware binaries and capture logs.
+
+## Flashing
+
+The ESP32 ROM bootloader listens on UART0 only, so the first image goes in over USB. The Olimex board
+carries a CH340 USB-serial bridge wired for auto-reset, so no BOOT/RST sequence and no soldering are
+needed. Every later change goes over the air.
+
+### 1. Prepare the configuration
+
+```
+git clone https://github.com/drivenbyentropy/alorair-hd35p-esp32-ha
+cd alorair-hd35p-esp32-ha
+cp esphome/secrets.example.yaml esphome/secrets.yaml
+```
+
+Fill in `secrets.yaml`: the 2.4 GHz SSID and passphrase, and an API key from `openssl rand -base64 32`
+(ESPHome rejects the all-zeros key). It is already listed in `.gitignore` — keep it out of version
+control.
+
+ESPHome 2026.10 or newer is required: `pip install esphome` in a virtualenv, or the ESPHome add-on in
+Home Assistant.
+
+### 2. First flash over USB
+
+Connect the board's USB port. The dehumidifier and the CAN wiring stay disconnected for this step, and
+USB power is sufficient.
+
+| Host | Port |
+|---|---|
+| Linux | `/dev/ttyUSB0` — check with `dmesg` after plugging in |
+| macOS | `/dev/cu.usbserial-*` |
+| Windows | `COMx` in Device Manager |
+
+```
+esphome run esphome/dehumidifier-hd35p-wifi.yaml --device /dev/ttyUSB0
+```
+
+That compiles the image, uploads it over serial and then attaches to the log. A healthy first boot ends
+with the network connection established and the API listening; `canbus` stays silent until the unit is
+wired and polling is enabled, which is expected.
+
+On Linux a permission error on the port means the user is not in `dialout`: add it
+(`sudo usermod -aG dialout $USER`, then log out and back in), or install a udev rule that gives the port
+mode `0660` with group `dialout`.
+
+### 3. Over-the-air updates
+
+Once the node is on the network, every later change goes over the air on port 3232 — no USB and no case
+opening:
+
+```
+esphome run esphome/dehumidifier-hd35p-wifi.yaml                  # picks the discovered node
+esphome upload esphome/dehumidifier-hd35p-wifi.yaml --device <host-or-address>
+```
+
+The ESPHome dashboard equivalent is **Install → Wirelessly**. OTA targets the node name, not the
+friendly name: `esphome.name` is the mDNS/OTA identity and the key a DHCP reservation matches, so keep
+it stable when the friendly name changes.
+
+The first OTA is also the point to confirm the node reboots without acting on the appliance: the
+`restore_mode: DISABLED` switches must leave the unit untouched, and every entity should populate from
+the first status frame the unit sends.
+
+### 4. Choosing the transport build
+
+Two wrappers include the same `esphome/common.yaml`, so the protocol, entities and controls are identical
+in both:
+
+| Build | Use it for | Node name |
+|---|---|---|
+| `dehumidifier-hd35p-wifi.yaml` | bench work, the first USB flash, anything still on the bench | `hd35p-can-wifi` |
+| `dehumidifier-hd35p-ethernet.yaml` | the permanent crawlspace install | `hd35p-can-eth` |
+
+Moving from bench to installation is a flash of the Ethernet build:
+
+```
+esphome run esphome/dehumidifier-hd35p-ethernet.yaml
+```
+
+then plug in the network cable. The Ethernet PHY is a LAN8720: `mdc_pin: GPIO23`, `mdio_pin: GPIO18`,
+`clk: GPIO0` in `CLK_EXT_IN` mode, `phy_addr: 0`. Uncomment `power_pin: GPIO12` only if no link appears.
+
+Two consequences of changing transport:
+
+- The Ethernet interface has a **different MAC address** from the WiFi interface, so the DHCP reservation
+  has to be made again for the wired interface. Do not expect the WiFi reservation to follow.
+- Flashing the other build changes the node name, which is the OTA and mDNS identity. Flash the new
+  transport over the old one while both are reachable, or over USB if the old build is no longer
+  answering.
+
+Do not enable both `wifi:` and `ethernet:` in one build without a `network:` priority list — ESPHome
+requires it on ESP32, and only one interface can be primary.
+
+### 5. Add it to Home Assistant
+
+The node is discovered automatically once it is on the network; otherwise **Settings → Devices &
+Services → Add Integration → ESPHome**, with the node name or address and the API key from
+`secrets.yaml`.
+
+Entities added by a later firmware update do not appear until the integration is reloaded, and renaming
+the device does not rename existing entity IDs — those are sticky, so decide the naming before adoption
+or budget a UI rename pass.
 
 ## Protocol
 

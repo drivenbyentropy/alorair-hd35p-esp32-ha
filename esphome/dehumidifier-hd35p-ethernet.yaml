@@ -1,0 +1,27 @@
+# ESPHome CAN bridge for the AlorAir Sentinel HD35P, wired Ethernet transport.
+#
+# Use this build for the permanent crawlspace installation. The Olimex
+# ESP32-EVB carries a LAN8720 PHY; the node takes its address over DHCP, and the
+# Ethernet interface has a different MAC from the WiFi interface, so it needs
+# its own reservation.
+#
+# Secrets (see secrets.example.yaml): api_encryption_key
+#
+esphome:
+  # mDNS / OTA identity and the key a DHCP reservation matches. Keep it stable.
+  name: hd35p-can-eth
+  # Prefix Home Assistant gives every entity, e.g. sensor.dehumidifier_humidity
+  friendly_name: Dehumidifier
+
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    pin: GPIO0
+    mode: CLK_EXT_IN
+  phy_addr: 0
+  # power_pin: GPIO12   # uncomment ONLY if no Ethernet link appears
+
+packages:
+  common: !include common.yaml

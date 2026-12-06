@@ -1,0 +1,21 @@
+# ESPHome CAN bridge for the AlorAir Sentinel HD35P, WiFi transport.
+#
+# Use this build for the bench, the first USB flash and any bench testing.
+# The ESP32 radio is 2.4 GHz only. For the permanent installation use
+# dehumidifier-hd35p-ethernet.yaml instead.
+#
+# Secrets (see secrets.example.yaml): wifi_ssid, wifi_password, api_encryption_key
+#
+esphome:
+  # mDNS / OTA identity and the key a DHCP reservation matches. Keep it stable.
+  name: hd35p-can-wifi
+  # Prefix Home Assistant gives every entity, e.g. sensor.dehumidifier_humidity
+  friendly_name: Dehumidifier
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none      # keeps HA commands responsive, ~20 mA more draw
+
+packages:
+  common: !include common.yaml

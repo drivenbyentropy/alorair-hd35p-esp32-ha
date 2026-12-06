@@ -1,0 +1,12 @@
+# Local build and capture artifacts — never committed.
+secrets.yaml
+*.bin
+*.elf
+*.map
+.esphome/
+__pycache__/
+*.pyc
+
+# Capture logs are large and site-specific.
+captures/
+*.log

@@ -288,8 +288,8 @@ silenced. The symptom is zero frames at every bit rate, no bus errors, and a hea
 <h2>ESPHome</h2>
 <p><code>board: esp32-evb</code>, <code>framework: esp-idf</code>, ESPHome 2026.10.1. Onboard CAN is <strong>TX GPIO5 / RX GPIO35</strong>.
 Ethernet is LAN8720 (<code>mdc 23</code>, <code>mdio 18</code>, <code>clk GPIO0 CLK_EXT_IN</code>, <code>phy_addr 0</code>; add <code>power_pin: GPIO12</code>
-only if the PHY refuses to link). Flashing is over USB (CH340) with <code>esphome run ecan-hd35p.yaml</code> —
-no serial pads, no soldering, and OTA afterwards.</p>
+only if the PHY refuses to link). Flashing is over USB (CH340) — no serial pads, no soldering — and OTA afterwards. The commands are in
+<a href="#flashing">Flashing</a> below.</p>
 <pre><code class="language-yaml">canbus:
   - platform: esp32_can
     id: can0
@@ -303,6 +303,163 @@ no serial pads, no soldering, and OTA afterwards.</p>
 <p>The frame set was captured passively with the handset attached. Payload bytes appear in the log only at
 VERBOSE level; DEBUG shows frame headers alone. The <code>max_frames_per_loop: 200</code> in the configuration
 above is required to keep up with the bus rate.</p>
+<h2>Repository contents</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>esphome/common.yaml</code></td>
+<td>board, API/OTA, the whole CAN protocol and every entity — no network config</td>
+</tr>
+<tr>
+<td><code>esphome/dehumidifier-hd35p-wifi.yaml</code></td>
+<td>WiFi build: includes <code>common.yaml</code>, used for the bench and the first USB flash</td>
+</tr>
+<tr>
+<td><code>esphome/dehumidifier-hd35p-ethernet.yaml</code></td>
+<td>Ethernet build: includes <code>common.yaml</code>, used for the permanent install</td>
+</tr>
+<tr>
+<td><code>esphome/secrets.example.yaml</code></td>
+<td>the values the configurations expect</td>
+</tr>
+<tr>
+<td><code>wiring.svg</code></td>
+<td>the diagram on this page, as a standalone file</td>
+</tr>
+<tr>
+<td><code>tools/parse_canbus_log.py</code></td>
+<td>turns an ESPHome CAN verbose log into a table of distinct payloads</td>
+</tr>
+<tr>
+<td><code>tools/record_entity_states.py</code></td>
+<td>records entity transitions through the API, with a t=0 baseline</td>
+</tr>
+<tr>
+<td><code>build.py</code></td>
+<td>regenerates this page and the README from the markdown source</td>
+</tr>
+<tr>
+<td><code>index.html</code></td>
+<td>this page</td>
+</tr>
+</tbody>
+</table>
+<p>The protocol code lives in one file and the two transports are thin wrappers, so a change to a decode or
+a command cannot diverge between WiFi and Ethernet. Neither wrapper defines both interfaces: ESP32 needs
+a <code>network:</code> priority list to run them together, and nothing here needs that.</p>
+<p>No keys, host addresses or captures are committed: <code>.gitignore</code> excludes <code>secrets.yaml</code>, <code>.esphome/</code>,
+firmware binaries and capture logs.</p>
+<h2>Flashing</h2>
+<p>The ESP32 ROM bootloader listens on UART0 only, so the first image goes in over USB. The Olimex board
+carries a CH340 USB-serial bridge wired for auto-reset, so no BOOT/RST sequence and no soldering are
+needed. Every later change goes over the air.</p>
+<h3>1. Prepare the configuration</h3>
+<pre><code>git clone https://github.com/drivenbyentropy/alorair-hd35p-esp32-ha
+cd alorair-hd35p-esp32-ha
+cp esphome/secrets.example.yaml esphome/secrets.yaml
+</code></pre>
+<p>Fill in <code>secrets.yaml</code>: the 2.4 GHz SSID and passphrase, and an API key from <code>openssl rand -base64 32</code>
+(ESPHome rejects the all-zeros key). It is already listed in <code>.gitignore</code> — keep it out of version
+control.</p>
+<p>ESPHome 2026.10 or newer is required: <code>pip install esphome</code> in a virtualenv, or the ESPHome add-on in
+Home Assistant.</p>
+<h3>2. First flash over USB</h3>
+<p>Connect the board's USB port. The dehumidifier and the CAN wiring stay disconnected for this step, and
+USB power is sufficient.</p>
+<table>
+<thead>
+<tr>
+<th>Host</th>
+<th>Port</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux</td>
+<td><code>/dev/ttyUSB0</code> — check with <code>dmesg</code> after plugging in</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>/dev/cu.usbserial-*</code></td>
+</tr>
+<tr>
+<td>Windows</td>
+<td><code>COMx</code> in Device Manager</td>
+</tr>
+</tbody>
+</table>
+<pre><code>esphome run esphome/dehumidifier-hd35p-wifi.yaml --device /dev/ttyUSB0
+</code></pre>
+<p>That compiles the image, uploads it over serial and then attaches to the log. A healthy first boot ends
+with the network connection established and the API listening; <code>canbus</code> stays silent until the unit is
+wired and polling is enabled, which is expected.</p>
+<p>On Linux a permission error on the port means the user is not in <code>dialout</code>: add it
+(<code>sudo usermod -aG dialout $USER</code>, then log out and back in), or install a udev rule that gives the port
+mode <code>0660</code> with group <code>dialout</code>.</p>
+<h3>3. Over-the-air updates</h3>
+<p>Once the node is on the network, every later change goes over the air on port 3232 — no USB and no case
+opening:</p>
+<pre><code>esphome run esphome/dehumidifier-hd35p-wifi.yaml                  # picks the discovered node
+esphome upload esphome/dehumidifier-hd35p-wifi.yaml --device &lt;host-or-address&gt;
+</code></pre>
+<p>The ESPHome dashboard equivalent is <strong>Install → Wirelessly</strong>. OTA targets the node name, not the
+friendly name: <code>esphome.name</code> is the mDNS/OTA identity and the key a DHCP reservation matches, so keep
+it stable when the friendly name changes.</p>
+<p>The first OTA is also the point to confirm the node reboots without acting on the appliance: the
+<code>restore_mode: DISABLED</code> switches must leave the unit untouched, and every entity should populate from
+the first status frame the unit sends.</p>
+<h3>4. Choosing the transport build</h3>
+<p>Two wrappers include the same <code>esphome/common.yaml</code>, so the protocol, entities and controls are identical
+in both:</p>
+<table>
+<thead>
+<tr>
+<th>Build</th>
+<th>Use it for</th>
+<th>Node name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dehumidifier-hd35p-wifi.yaml</code></td>
+<td>bench work, the first USB flash, anything still on the bench</td>
+<td><code>hd35p-can-wifi</code></td>
+</tr>
+<tr>
+<td><code>dehumidifier-hd35p-ethernet.yaml</code></td>
+<td>the permanent crawlspace install</td>
+<td><code>hd35p-can-eth</code></td>
+</tr>
+</tbody>
+</table>
+<p>Moving from bench to installation is a flash of the Ethernet build:</p>
+<pre><code>esphome run esphome/dehumidifier-hd35p-ethernet.yaml
+</code></pre>
+<p>then plug in the network cable. The Ethernet PHY is a LAN8720: <code>mdc_pin: GPIO23</code>, <code>mdio_pin: GPIO18</code>,
+<code>clk: GPIO0</code> in <code>CLK_EXT_IN</code> mode, <code>phy_addr: 0</code>. Uncomment <code>power_pin: GPIO12</code> only if no link appears.</p>
+<p>Two consequences of changing transport:</p>
+<ul>
+<li>The Ethernet interface has a <strong>different MAC address</strong> from the WiFi interface, so the DHCP reservation
+  has to be made again for the wired interface. Do not expect the WiFi reservation to follow.</li>
+<li>Flashing the other build changes the node name, which is the OTA and mDNS identity. Flash the new
+  transport over the old one while both are reachable, or over USB if the old build is no longer
+  answering.</li>
+</ul>
+<p>Do not enable both <code>wifi:</code> and <code>ethernet:</code> in one build without a <code>network:</code> priority list — ESPHome
+requires it on ESP32, and only one interface can be primary.</p>
+<h3>5. Add it to Home Assistant</h3>
+<p>The node is discovered automatically once it is on the network; otherwise <strong>Settings → Devices &amp;
+Services → Add Integration → ESPHome</strong>, with the node name or address and the API key from
+<code>secrets.yaml</code>.</p>
+<p>Entities added by a later firmware update do not appear until the integration is reloaded, and renaming
+the device does not rename existing entity IDs — those are sticky, so decide the naming before adoption
+or budget a UI rename pass.</p>
 <h2>Protocol</h2>
 <p>Everything is on standard ID <strong>0x123</strong>, DLC 8, ~22 frames/s. Two frame types share the ID and are
 distinguished by <strong>byte 0</strong>:</p>
