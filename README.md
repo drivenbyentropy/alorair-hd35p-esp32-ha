@@ -384,3 +384,12 @@ published *only* from received status frames, so the traffic is not an echo of t
 
 **Status:** bench work complete. Read-only decode, all five handset commands, diagnostics, and
 remote-less polling with Home Assistant-averaged humidity are verified.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Covers everything here: the ESPHome configuration, the
+tooling, the wiring diagram and this write-up.
+
+The protocol findings themselves are facts about the appliance rather than authored work,
+so they are simply documented for anyone to use — no attribution needed to act on them,
+though a link back is always appreciated if the write-up saved you the reverse engineering.
