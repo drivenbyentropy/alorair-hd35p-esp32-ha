@@ -23,7 +23,6 @@ TPL = Path(
 )
 
 PAGE_URL = "https://drivenbyentropy.github.io/alorair-hd35p-esp32-ha/"
-TITLE = "AlorAir Sentinel HD35P over CAN — ESPHome + Home Assistant"
 SUBTITLE = (
     "Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: "
     "RJ45 CAN tap, ESPHome bridge, decoded protocol, 20 entities."
@@ -72,7 +71,9 @@ def main() -> None:
     h1, body_md = split_source()
 
     page = TPL.read_text(encoding="utf-8")
-    page = page.replace("{{TITLE}}", TITLE)
+    # The markdown H1 is the single source of the page title, so the page, the
+    # <title> tag and the README cannot drift apart.
+    page = page.replace("{{TITLE}}", h1)
     page = page.replace("{{SUBTITLE}}", SUBTITLE)
     page = page.replace("{{BODY}}", render_html(body_md))
     page = page.replace("{{FOOTER}}", FOOTER.format(date=datetime.date.today().isoformat()))
