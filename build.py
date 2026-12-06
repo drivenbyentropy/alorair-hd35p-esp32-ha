@@ -78,14 +78,17 @@ def main() -> None:
     (HERE / "index.html").write_text(page, encoding="utf-8")
 
     readme = SRC.read_text(encoding="utf-8")
-    readme = readme.replace(
-        "*Draft post for the Home Assistant community thread \"Automate Alorair Sentinel HD55 dehumidifier\" (#306084).*",
+    readme = re.sub(
+        r"^\*Draft post[^\n]*\n",
+        "**Rendered page:** https://drivenbyentropy.github.io/alorair-hd35p-esp32-ha/\n\n"
         "Write-up of a working local ESPHome/Home Assistant integration for the "
         "AlorAir Sentinel HD35P (non-Wi-Fi) crawlspace dehumidifier over its RJ45 "
-        "CAN remote port. Rendered page: see the GitHub Pages link in the repo "
-        "description.\n\n"
+        "CAN remote port.\n\n"
         "Originally prepared for the [Home Assistant community thread]"
-        "(https://community.home-assistant.io/t/automate-alorair-sentinel-hd55-dehumidifier/306084).",
+        "(https://community.home-assistant.io/t/automate-alorair-sentinel-hd55-dehumidifier/306084).\n",
+        readme,
+        count=1,
+        flags=re.M,
     )
     (HERE / "README.md").write_text(readme, encoding="utf-8")
     (HERE / ".nojekyll").write_text("", encoding="utf-8")

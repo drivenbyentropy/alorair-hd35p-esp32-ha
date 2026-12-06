@@ -1,6 +1,8 @@
 # HD35P (35-pint non-Wi-Fi Sentinel) over CAN — full local ESPHome/HA write-up
 
-Write-up of a working local ESPHome/Home Assistant integration for the AlorAir Sentinel HD35P (non-Wi-Fi) crawlspace dehumidifier over its RJ45 CAN remote port. Rendered page: see the GitHub Pages link in the repo description.
+**Rendered page:** https://drivenbyentropy.github.io/alorair-hd35p-esp32-ha/
+
+Write-up of a working local ESPHome/Home Assistant integration for the AlorAir Sentinel HD35P (non-Wi-Fi) crawlspace dehumidifier over its RJ45 CAN remote port.
 
 Originally prepared for the [Home Assistant community thread](https://community.home-assistant.io/t/automate-alorair-sentinel-hd55-dehumidifier/306084).
 
