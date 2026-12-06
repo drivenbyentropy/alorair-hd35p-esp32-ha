@@ -38,7 +38,7 @@ and the field map were taken from this machine, not from the manual.
 | **Olimex ESP32-EVB-IND** | Used instead of the ECAN-E02. Ethernet, onboard CAN transceiver on screw terminals, **USB flashing with no soldering**. The ECAN-E02 requires wires soldered to six ~0.5 mm conformal-coated pads inside the case. |
 | 5 V supply for the board | The Olimex takes **5 V** (micro-USB or the 5 V terminal). |
 | RJ45 male breakout with screw terminals (FdcZeyxior 2-pack, 20 cm lead) | Plugs into the unit's remote jack; the handset and the ESP32 then share the bus. The flexible lead matters: a rigid breakout board levers on the plastic socket. |
-| The stock wired remote | Keep it during characterisation. It proves the port works, supplies reference values for decoding, and serves as a fallback control head. |
+| The stock wired remote | Not required for Home Assistant or ESP32 control — it was bought only to characterise the protocol during reverse engineering. Useful during that work: it proves the port works, supplies reference values for decoding, and serves as a fallback control head. |
 | CAT-5 patch cable | Only 3 conductors are used. |
 
 ## Wiring
