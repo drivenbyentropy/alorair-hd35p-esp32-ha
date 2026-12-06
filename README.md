@@ -35,7 +35,7 @@ and the field map were taken from this machine, not from the manual.
 | Part | Notes |
 |---|---|
 | AlorAir Sentinel HD35P, non-Wi-Fi | The unit with the RJ45 remote jack. The Wi-Fi variant is not usable for a local-only integration. |
-| **Olimex ESP32-EVB-IND** | Used instead of the ECAN-E02. Ethernet, onboard CAN transceiver on screw terminals, **USB flashing with no soldering**. The ECAN-E02 requires wires soldered to six ~0.5 mm conformal-coated pads inside the case; that was attempted on this project and did not succeed, so the Olimex is the practical choice. |
+| **Olimex ESP32-EVB-IND** | Used instead of the ECAN-E02. Ethernet, onboard CAN transceiver on screw terminals, **USB flashing with no soldering**. The ECAN-E02 requires wires soldered to six ~0.5 mm conformal-coated pads inside the case. |
 | 5 V supply for the board | The Olimex takes **5 V** (micro-USB or the 5 V terminal). **Do not feed it 12 V.** |
 | RJ45 male breakout with screw terminals (FdcZeyxior 2-pack, 20 cm lead) | Plugs into the unit's remote jack; the handset and the ESP32 then share the bus. The flexible lead matters: a rigid breakout board levers on the plastic socket. |
 | The stock wired remote | Keep it during characterisation. It proves the port works, supplies reference values for decoding, and serves as a fallback control head. |
