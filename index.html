@@ -318,11 +318,11 @@ above is required to keep up with the bus rate.</p>
 </tr>
 <tr>
 <td><code>esphome/dehumidifier-hd35p-wifi.yaml</code></td>
-<td>WiFi build: includes <code>common.yaml</code>, used for the bench and the first USB flash</td>
+<td>WiFi build: includes <code>common.yaml</code>, for the first USB flash and anywhere there is no cable</td>
 </tr>
 <tr>
 <td><code>esphome/dehumidifier-hd35p-ethernet.yaml</code></td>
-<td>Ethernet build: includes <code>common.yaml</code>, used for the permanent install</td>
+<td>Ethernet build: includes <code>common.yaml</code>, the more reliable transport</td>
 </tr>
 <tr>
 <td><code>esphome/secrets.example.yaml</code></td>
@@ -428,17 +428,17 @@ in both:</p>
 <tbody>
 <tr>
 <td><code>dehumidifier-hd35p-wifi.yaml</code></td>
-<td>bench work, the first USB flash, anything still on the bench</td>
+<td>the first USB flash, and anywhere no cable reaches</td>
 <td><code>hd35p-can-wifi</code></td>
 </tr>
 <tr>
 <td><code>dehumidifier-hd35p-ethernet.yaml</code></td>
-<td>the permanent crawlspace install</td>
+<td>the normal choice — wired is more reliable</td>
 <td><code>hd35p-can-eth</code></td>
 </tr>
 </tbody>
 </table>
-<p>Moving from bench to installation is a flash of the Ethernet build:</p>
+<p>Switching to the wired build is a single flash:</p>
 <pre><code>esphome run esphome/dehumidifier-hd35p-ethernet.yaml
 </code></pre>
 <p>then plug in the network cable. The Ethernet PHY is a LAN8720: <code>mdc_pin: GPIO23</code>, <code>mdio_pin: GPIO18</code>,

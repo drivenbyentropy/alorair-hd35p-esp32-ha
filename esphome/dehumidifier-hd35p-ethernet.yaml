@@ -1,6 +1,7 @@
 # ESPHome CAN bridge for the AlorAir Sentinel HD35P, wired Ethernet transport.
 #
-# Use this build for the permanent crawlspace installation. The Olimex
+# Use this build where a cable is practical: wired is the more reliable
+# transport. The Olimex
 # ESP32-EVB carries a LAN8720 PHY; the node takes its address over DHCP, and the
 # Ethernet interface has a different MAC from the WiFi interface, so it needs
 # its own reservation.

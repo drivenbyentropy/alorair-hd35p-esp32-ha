@@ -102,8 +102,8 @@ above is required to keep up with the bus rate.
 | Path | What it is |
 |---|---|
 | `esphome/common.yaml` | board, API/OTA, the whole CAN protocol and every entity — no network config |
-| `esphome/dehumidifier-hd35p-wifi.yaml` | WiFi build: includes `common.yaml`, used for the bench and the first USB flash |
-| `esphome/dehumidifier-hd35p-ethernet.yaml` | Ethernet build: includes `common.yaml`, used for the permanent install |
+| `esphome/dehumidifier-hd35p-wifi.yaml` | WiFi build: includes `common.yaml`, for the first USB flash and anywhere there is no cable |
+| `esphome/dehumidifier-hd35p-ethernet.yaml` | Ethernet build: includes `common.yaml`, the more reliable transport |
 | `esphome/secrets.example.yaml` | the values the configurations expect |
 | `wiring.svg` | the diagram on this page, as a standalone file |
 | `tools/parse_canbus_log.py` | turns an ESPHome CAN verbose log into a table of distinct payloads |
@@ -187,10 +187,10 @@ in both:
 
 | Build | Use it for | Node name |
 |---|---|---|
-| `dehumidifier-hd35p-wifi.yaml` | bench work, the first USB flash, anything still on the bench | `hd35p-can-wifi` |
-| `dehumidifier-hd35p-ethernet.yaml` | the permanent crawlspace install | `hd35p-can-eth` |
+| `dehumidifier-hd35p-wifi.yaml` | the first USB flash, and anywhere no cable reaches | `hd35p-can-wifi` |
+| `dehumidifier-hd35p-ethernet.yaml` | the normal choice — wired is more reliable | `hd35p-can-eth` |
 
-Moving from bench to installation is a flash of the Ethernet build:
+Switching to the wired build is a single flash:
 
 ```
 esphome run esphome/dehumidifier-hd35p-ethernet.yaml

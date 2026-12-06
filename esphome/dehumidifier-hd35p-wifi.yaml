@@ -1,8 +1,8 @@
 # ESPHome CAN bridge for the AlorAir Sentinel HD35P, WiFi transport.
 #
-# Use this build for the bench, the first USB flash and any bench testing.
-# The ESP32 radio is 2.4 GHz only. For the permanent installation use
-# dehumidifier-hd35p-ethernet.yaml instead.
+# Use this build for the first USB flash and anywhere no cable reaches.
+# The ESP32 radio is 2.4 GHz only. Wired (dehumidifier-hd35p-ethernet.yaml) is
+# the more reliable transport.
 #
 # Secrets (see secrets.example.yaml): wifi_ssid, wifi_password, api_encryption_key
 #
