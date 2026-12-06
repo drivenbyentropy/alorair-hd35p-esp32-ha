@@ -48,7 +48,7 @@ disconnected and insulated.** It must not power the bridge and must never touch 
 
 At the Olimex these land on the `G H L` screw terminals: `G` = CAN_G/GND, `H` = CAN_H, `L` = CAN_L.
 
-![Wiring: HD35P RJ45 jack → breakout → Olimex CAN terminals](wiring.svg)
+![Wiring: HD35P RJ45 jack → breakout → Olimex CAN terminals](wiring.svg?v=e3325dc8e4)
 
 Number the breakout terminals with a continuity meter against the plug contacts; the printed order,
 the conductor colours and T568B are not reliable.

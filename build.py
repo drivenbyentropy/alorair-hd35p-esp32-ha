@@ -12,6 +12,7 @@ Run:  /opt/hermes/.venv/bin/python3 build.py
 
 from pathlib import Path
 import datetime
+import hashlib
 import re
 
 import markdown
@@ -91,6 +92,11 @@ def main() -> None:
     (HERE / "index.html").write_text(page, encoding="utf-8")
 
     readme = f"# {h1}\n\n**Rendered page:** {PAGE_URL}\n\n{body_md}\n"
+    # GitHub renders README images through its camo proxy, which keys on the URL:
+    # same path, changed file => stale picture. Stamp the content hash into the
+    # query so every diagram revision is a new URL.
+    svg_hash = hashlib.sha1((HERE / "wiring.svg").read_bytes()).hexdigest()[:10]
+    readme = readme.replace("(wiring.svg)", f"(wiring.svg?v={svg_hash})")
     (HERE / "README.md").write_text(readme, encoding="utf-8")
     (HERE / ".nojekyll").write_text("", encoding="utf-8")
 
