@@ -39,7 +39,7 @@ and the field map were taken from this machine, not from the manual.
 | 5 V supply for the board | The Olimex takes **5 V** (micro-USB or the 5 V terminal). |
 | RJ45 male breakout with screw terminals (FdcZeyxior 2-pack, 20 cm lead) | Plugs into the unit's remote jack; the handset and the ESP32 then share the bus. The flexible lead matters: a rigid breakout board levers on the plastic socket. |
 | The stock wired remote | Not required for Home Assistant or ESP32 control — it was bought only to characterise the protocol during reverse engineering. Useful during that work: it proves the port works, supplies reference values for decoding, and serves as a fallback control head. |
-| CAT-5 patch cable | Only 3 conductors are used. |
+| CAT-5 patch cable | Also not required for Home Assistant or ESP32 control — it was used during the reverse-engineering work to keep the handset inline in the tap and to reach the unit. Only 3 of its conductors are used. |
 
 ## Wiring
 
