@@ -39,7 +39,7 @@ footer{margin-top:46px;padding-top:16px;border-top:1px solid var(--l);color:var(
 </style></head><body><main>
 <!-- Drop the badge for a finished report; keep it while the text is unapproved. -->
 <h1>HD35P (non-Wi-Fi Sentinel) over CAN — ESPHome + Home Assistant</h1>
-<p class="sub">Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: RJ45 CAN tap, ESPHome bridge, decoded protocol, 20 entities.</p>
+<p class="sub">Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: RJ45 CAN tap, ESPHome bridge, decoded protocol, 23 entities.</p>
 <p>Two-way local control of an <strong>AlorAir Sentinel HD35P</strong> (35-pint crawlspace unit, non-Wi-Fi, wired
 remote jack) is working with ESPHome + Home Assistant, with no cloud dependency. The HD55P/HD55S work
 in the <a href="https://community.home-assistant.io/t/automate-alorair-sentinel-hd55-dehumidifier/306084">Home Assistant community thread</a>
@@ -517,8 +517,8 @@ distinguished by <strong>byte 0</strong>:</p>
 </tr>
 <tr>
 <td>6</td>
-<td><code>0x10</code> constant + <code>0x04</code> = <strong>compressor running</strong></td>
-<td>~1,200-frame correlation</td>
+<td>bit <code>0x10</code> = <strong>pump drain mode</strong>; <code>0x04</code> = <strong>compressor running</strong></td>
+<td>both verified against the panel and the machine</td>
 </tr>
 <tr>
 <td>7</td>
@@ -528,7 +528,8 @@ distinguished by <strong>byte 0</strong>:</p>
 </tbody>
 </table>
 <p>Byte 5 bits: <code>0x01</code> demand · <code>0x02</code> satisfied/idle while powered · <code>0x08</code> continuous ·
-<code>0x10</code> pump running · <code>0x20</code> compressor stop/protection condition · <code>0x40</code> sensor source = handset.</p>
+<code>0x10</code> pump running · <code>0x20</code> compressor stop/protection condition · <code>0x40</code> sensor source = handset ·
+<code>0x80</code> <strong>abnormal state</strong> (see <a href="#what-fault-means"><code>Fault</code></a>).</p>
 <p><strong>Power is derived, not reported:</strong> <code>on = (byte5 &amp; 0x03) != 0</code>. Both off states (<code>0x00</code> settled,
 <code>0x20</code> just after stopping) have neither bit; every on state (<code>0x01</code>, <code>0x21</code>, <code>0x22</code>) has one.</p>
 <p><strong><code>0x20</code> is not an instantaneous state.</strong> It sets at power-off and clears ~23 s <em>after</em> power-on, and
@@ -539,11 +540,12 @@ cooldown timer. For "is the compressor actually running", use <strong>byte 6 bit
 <p><strong>The fan is not reported.</strong> Measured: 60 s after demand cleared the fan stopped audibly and <em>no byte
 changed</em>, including bytes 6 and 7. <code>Fan</code> is therefore <strong>derived</strong>: <code>demand OR (now &lt; last demand clear
 + 60 s)</code>. Re-time the constant if the unit's run-on differs.</p>
-<h2>Entities (20 in the current build)</h2>
+<h2>Entities (23 in the current build)</h2>
 <p>Sensors: <code>Humidity</code>, <code>Temperature</code>, <code>Coil temperature</code>, <code>Remote humidity</code>, <code>Remote temperature</code>,
-<code>Fed humidity</code> (the value being presented to the unit), plus diagnostics <code>Status byte</code>,
-<code>Byte 6 compressor</code>, <code>Byte 7 ready</code>.</p>
-<p>Binary sensors: <code>Dehumidifying</code>, <code>Compressor</code>, <code>Pump</code>, <code>Fan</code>, plus diagnostic <code>Unit ready</code>.</p>
+<code>Fed humidity</code> (the value being presented to the unit), <code>Drain mode</code> (<code>Pump</code> / <code>Gravity</code>), plus
+diagnostics <code>Status byte</code>, <code>Byte 6 compressor</code>, <code>Byte 7 ready</code>, <code>Last remote command</code>.</p>
+<p>Binary sensors: <code>Dehumidifying</code>, <code>Compressor</code>, <code>Pump</code>, <code>Fan</code>, <code>Fault</code> (see below), plus
+diagnostic <code>Unit ready</code>.</p>
 <p>Controls:</p>
 <table>
 <thead>
@@ -611,6 +613,131 @@ setpoint 54 with unit 59 % and handset 49 %: <code>0x40</code> set → satisfied
 <code>0x40</code> clear → dehumidifying (regulating from the unit's own sensor). This matches the manual, where
 the handset display shows a different symbol in remote-sensor mode. The handset sits on 25 ft of
 cable, so this is the mechanism for regulating on the far end of the crawlspace.</p>
+<h2>Drain system: readable, panel-switched</h2>
+<p>The unit stores which drain system is in use and reports it as <strong>byte 6 bit <code>0x10</code></strong>:</p>
+<table>
+<thead>
+<tr>
+<th>byte 6</th>
+<th>Drain system</th>
+<th>Panel <code>PUMP</code> LED</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x10</code></td>
+<td>pump drain (integral pump lifts condensate)</td>
+<td>on</td>
+</tr>
+<tr>
+<td><code>0x00</code></td>
+<td>gravity drain (condensate falls to the drain port)</td>
+<td>off</td>
+</tr>
+<tr>
+<td><code>+0x04</code></td>
+<td>compressor running, added to either</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>The setting survives a mains power cycle and is exposed as the <strong><code>Drain mode</code></strong> text sensor
+(<code>Pump</code> / <code>Gravity</code>).</p>
+<p><strong>It cannot be set from the bus.</strong> The manual's "hold the Drain button for 3 seconds" is a
+panel-only function: the handset has no equivalent (a 5 s hold emits one frame byte-for-byte
+identical to a tap), and no frame in the command space changes it — <code>01 02 00/02/03/04</code> and
+<code>01 03 00/01</code> all leave it untouched. Set it once on the panel and leave it; for a crawlspace
+that is pump.</p>
+<h2>GPP mode: a second setpoint the bus cannot see</h2>
+<p>Pressing <strong>GPP</strong> on the panel switches the unit to an <strong>absolute-humidity</strong> setpoint in grains per
+pound (20–200) instead of the relative-humidity setpoint. These are two separate setpoints, and
+only one of them is on the wire:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>RH setpoint</th>
+<th>GPP setpoint</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Range</td>
+<td>35–90 (34 = continuous)</td>
+<td>20–200 gr/lb</td>
+</tr>
+<tr>
+<td>Reported on CAN</td>
+<td>byte 1</td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td>Settable on CAN (<code>01 05</code>)</td>
+<td>yes</td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td>Governs when</td>
+<td>RH mode</td>
+<td>GPP mode</td>
+</tr>
+</tbody>
+</table>
+<p>What follows from that, all measured:</p>
+<ul>
+<li><strong>In GPP mode the unit ignores byte 1.</strong> It regulates on the GPP setpoint, which Home Assistant
+  cannot see. Observed with setpoint 90 on the wire and 55 % RH on the sensor: the compressor ran
+  continuously. Any automation reading <code>Setpoint</code> and <code>Humidity</code> would conclude "satisfied" while
+  the machine dried flat out.</li>
+<li><strong>The bus command is RH-only.</strong> <code>01 05 96</code> (150 — valid only on the GPP scale) is rejected in
+  GPP mode, so the GPP setpoint can only be read and set on the panel.</li>
+<li><strong>A power cycle does not clear it.</strong> After off/on the unit was still in GPP mode and still
+  demanding 90 s later. Only a GPP press on the panel returns it to RH regulation.</li>
+</ul>
+<p>The GPP setpoint on the tested unit was <strong>50 gr/lb — about 49 % RH at 20 °C</strong>, so one accidental
+press quietly commits the machine to drying well below any sensible RH target, with no visible
+symptom in Home Assistant.</p>
+<h3>What <code>Fault</code> means</h3>
+<p><code>Fault</code> is status byte 5 bit <code>0x80</code>, and it exists to catch exactly the situation above:</p>
+<ul>
+<li><strong>Set</strong> — the unit is in an abnormal state: it is regulating outside the RH setpoint it reports.
+  In practice that means GPP mode, and the machine may be running continuously while <code>Setpoint</code>
+  and <code>Humidity</code> both look satisfied.</li>
+<li><strong>Clear</strong> — normal operation; the RH setpoint is what governs.</li>
+</ul>
+<p>It is named for the behaviour rather than a guessed cause, because the vendor documents nothing
+about this bit. What is certain is the correlation: it set when GPP mode engaged and cleared when
+the mode was exited, on every trial, and it also latched through a power-off.</p>
+<p>Because GPP mode cannot be read, set or cleared over CAN, <strong>an alert on <code>Fault</code> is the only
+warning available</strong> — treat it as required, not optional, for a unit you do not look at daily:</p>
+<pre><code class="language-yaml">alias: Dehumidifier - abnormal state
+trigger:
+  - platform: state
+    entity_id: binary_sensor.dehumidifier_fault
+    to: &quot;on&quot;
+    for: &quot;00:02:00&quot;
+action:
+  - service: persistent_notification.create
+    data:
+      title: Dehumidifier in abnormal state
+      message: &gt;-
+        Unit is regulating outside its RH setpoint (status bit 0x80). Most likely
+        the panel is in GPP mode - press GPP once on the unit.
+</code></pre>
+<p>Pair it with a cause-agnostic runtime guard, which catches this and anything else that leaves the
+compressor running unattended:</p>
+<pre><code class="language-yaml">alias: Dehumidifier - running too long
+trigger:
+  - platform: state
+    entity_id: binary_sensor.dehumidifier_compressor
+    to: &quot;on&quot;
+    for: &quot;01:00:00&quot;
+action:
+  - service: persistent_notification.create
+    data:
+      title: Dehumidifier running 1 h non-stop
+      message: Check humidity, setpoint and the panel.
+</code></pre>
 <h2>Command reliability</h2>
 <p>A single frame is <strong>accepted ~38 % of the time</strong>. The unit reads the bus during part of its own cycle
 only, so a lone frame has to land in the correct slot. Measured over a 96-command grid plus a
@@ -694,6 +821,14 @@ published <em>only</em> from received status frames, so the traffic is not an ec
 <li>50 kbit/s first, then 125. Deriving the rate from an oscilloscope is more reliable than cycling them.</li>
 <li>The pump is <strong>momentary</strong> (~28 s, self-terminating), hence a button rather than a switch. The
   integral pump lifts 19.6 ft, so the drain route must be established before it is tested.</li>
+<li><strong>The panel is dead in standby.</strong> Panel buttons do nothing until the unit is powered on, so a
+  panel-function test run against a unit that is merely plugged in produces no beep, no display
+  change and a flat payload — indistinguishable from "this function does not exist".</li>
+<li><strong><code>E2</code> from <code>ON/OFF + GPP</code> is benign.</strong> On this revision that combination is a leftover from a
+  sibling model (where it toggled °C/°F) and displays <code>E2</code>; AlorAir support confirms it is caused
+  by an incorrect button operation and does not indicate a malfunction. <code>DRAIN + GPP</code> does show
+  coil temperature. Note the frame reports RH % and °C whatever the panel displays, so display
+  toggles do not corrupt the entities.</li>
 <li>Renaming the ESPHome device does <strong>not</strong> rename existing Home Assistant entity IDs — they are
   sticky. Decide the name before adoption (<code>sensor.dehumidifier_*</code>), or budget a UI rename pass.</li>
 <li>Retain the packaging and the return window until the write path is proven. Read-only success does
@@ -702,13 +837,15 @@ published <em>only</em> from received status frames, so the traffic is not an ec
   family and possibly the same mainboard, different controller revision, shifted bytes. Establish the
   layout on the delivered unit.</li>
 </ul>
-<blockquote><strong>Status:</strong> bench work complete. Read-only decode, all five handset commands, diagnostics, and
-remote-less polling with Home Assistant-averaged humidity are verified.</blockquote>
+<blockquote><strong>Status:</strong> bench work complete. Read-only decode, all five handset commands, drain-mode and
+GPP-mode reporting, the <code>Fault</code> detector, and remote-less polling with Home Assistant-averaged
+humidity are verified. Drain mode and GPP mode are panel-only settings and deliberately not
+presented as controllable entities.</blockquote>
 <h2>License</h2>
 <p>MIT — see <a href="LICENSE">LICENSE</a>. Covers everything here: the ESPHome configuration, the
 tooling, the wiring diagram and this write-up.</p>
 <p>The protocol findings themselves are facts about the appliance rather than authored work,
 so they are simply documented for anyone to use — no attribution needed to act on them,
 though a link back is always appreciated if the write-up saved you the reverse engineering.</p>
-<footer>Compiled 2026-12-06 from the project records in <code>crawlspace-moisture-remediation</code>. Protocol findings apply to the controller revision noted above — verify the byte map on your own unit before trusting it.</footer>
+<footer>Compiled 2026-12-07 from the project records in <code>crawlspace-moisture-remediation</code>. Protocol findings apply to the controller revision noted above — verify the byte map on your own unit before trusting it.</footer>
 </main></body></html>

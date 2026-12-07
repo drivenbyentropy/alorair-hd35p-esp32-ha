@@ -121,6 +121,13 @@ binary_sensor:
     id: hd_demand
     name: "Dehumidifying"
     device_class: running
+  # Abnormal state (status bit 0x80). Set = regulating outside the reported RH setpoint,
+  # which in practice means GPP mode; clear = normal. Named for the behaviour, not a guessed
+  # cause: the vendor documents nothing about this bit.
+  - platform: template
+    id: hd_fault
+    name: "Fault"
+    device_class: problem
   - platform: template
     id: hd_ready
     name: "Unit ready"
@@ -167,6 +174,15 @@ canbus:
                 // to tell which source is actually active.
                 id(hd_remote_rh).publish_state(x[3]);
                 id(hd_remote_temp).publish_state(x[4]);
+                // Byte 1 non-zero means a BUTTON, not a poll. Publishing the bytes makes new
+                // or rare commands visible without raising the logger to VERBOSE (which
+                // overruns the frame budget and drops frames).
+                if (x[1] != 0x00) {
+                  char buf[32];
+                  snprintf(buf, sizeof(buf), "%02X %02X %02X %02X %02X %02X %02X %02X",
+                           x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7]);
+                  id(hd_last_cmd).publish_state(buf);
+                }
                 return;
               }
 
@@ -196,10 +212,25 @@ canbus:
               //   bit 0x04 = compressor actually running. It is set only when demand is
               //   present AND the compressor is not held off by the 0x20 protection window
               //   (status 0x21 = demand but held off -> 0x10; status 0x01 = running -> 0x14).
-              //   bit 0x10 = constant in every frame ever captured.
+              //   bit 0x10 = PUMP DRAIN MODE (set = pump, clear = gravity). It looked
+              //   constant across ~5,000 frames only because the unit never left pump mode.
               // This is a better health signal than "dehumidifying": demand without the
               // compressor bit means the unit is calling but not cooling.
               id(hd_compressor).publish_state((x[6] & 0x04) != 0);
+              // BYTE 6 bit 0x10 = which drain system: set = pump, clear = gravity.
+              // Panel-only setting (the handset has no GPP/drain-mode command), survives a
+              // mains cycle, so this is readable but not settable from the bus.
+              bool pump_mode_now = (x[6] & 0x10) != 0;
+              if (!id(drain_mode_known) || id(drain_mode_last) != pump_mode_now) {
+                id(drain_mode_last) = pump_mode_now;
+                id(drain_mode_known) = true;
+                id(hd_drain_mode).publish_state(pump_mode_now ? "Pump" : "Gravity");
+              }
+              // STATUS bit 0x80 = abnormal state: the unit is regulating outside the RH
+              // setpoint it reports. In practice this means the panel is in GPP mode, where
+              // the unit follows a 20-200 gr/lb setpoint that never appears on the bus, and
+              // will run the compressor continuously while Home Assistant reads "satisfied".
+              id(hd_fault).publish_state((x[5] & 0x80) != 0);
               // BYTE 7 bit 0x20 = startup/ready. Clear for ~3 s after a cold start
               // (measured by mains power cycle 2026-12-05), set at all other times.
               // Nothing else in byte 7 ever varied across ~5,000 frames.
@@ -397,6 +428,12 @@ button:
 # Every command sets tx_frame + tx_mode + tx_target and fires tx_apply; there is
 # exactly one path to the bus and one place where the retry policy lives.
 globals:
+  - id: drain_mode_last      # last published drain mode (avoid per-frame publishes)
+    type: bool
+    restore_value: false
+  - id: drain_mode_known
+    type: bool
+    restore_value: false
   - id: tx_frame
     type: std::vector<uint8_t>
     restore_value: false
@@ -507,3 +544,15 @@ interval:
 
           std::vector<uint8_t> f = {0x01, 0x00, 0x00, id(fed_rh_v), id(fed_tp_v), 0x00, 0x00, 0x00};
           id(can0).send_data(0x123, false, f);
+
+text_sensor:
+  # Drain system as words rather than a bit. Read-only: the 3-second panel toggle has no
+  # bus equivalent, so this reports what the panel is set to and cannot be commanded.
+  - platform: template
+    id: hd_drain_mode
+    name: "Drain mode"
+  # Exact bytes of the last handset button frame (diagnostic).
+  - platform: template
+    id: hd_last_cmd
+    name: "Last remote command"
+    entity_category: diagnostic

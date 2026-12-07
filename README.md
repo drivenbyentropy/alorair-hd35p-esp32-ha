@@ -250,11 +250,12 @@ distinguished by **byte 0**:
 | 3 | room temperature °C | verified against display |
 | 4 | evaporator/coil temperature °C — 18–20 idle, 3–6 running | good correlation |
 | 5 | status bits, below | every bit exercised deliberately |
-| 6 | `0x10` constant + `0x04` = **compressor running** | ~1,200-frame correlation |
+| 6 | bit `0x10` = **pump drain mode**; `0x04` = **compressor running** | both verified against the panel and the machine |
 | 7 | bit `0x20` = **startup/ready**, clear ~2.9 s after a cold start | mains power cycle |
 
 Byte 5 bits: `0x01` demand · `0x02` satisfied/idle while powered · `0x08` continuous ·
-`0x10` pump running · `0x20` compressor stop/protection condition · `0x40` sensor source = handset.
+`0x10` pump running · `0x20` compressor stop/protection condition · `0x40` sensor source = handset ·
+`0x80` **abnormal state** (see [`Fault`](#what-fault-means)).
 
 **Power is derived, not reported:** `on = (byte5 & 0x03) != 0`. Both off states (`0x00` settled,
 `0x20` just after stopping) have neither bit; every on state (`0x01`, `0x21`, `0x22`) has one.
@@ -269,13 +270,14 @@ cooldown timer. For "is the compressor actually running", use **byte 6 bit `0x04
 changed*, including bytes 6 and 7. `Fan` is therefore **derived**: `demand OR (now < last demand clear
 + 60 s)`. Re-time the constant if the unit's run-on differs.
 
-## Entities (20 in the current build)
+## Entities (23 in the current build)
 
 Sensors: `Humidity`, `Temperature`, `Coil temperature`, `Remote humidity`, `Remote temperature`,
-`Fed humidity` (the value being presented to the unit), plus diagnostics `Status byte`,
-`Byte 6 compressor`, `Byte 7 ready`.
+`Fed humidity` (the value being presented to the unit), `Drain mode` (`Pump` / `Gravity`), plus
+diagnostics `Status byte`, `Byte 6 compressor`, `Byte 7 ready`, `Last remote command`.
 
-Binary sensors: `Dehumidifying`, `Compressor`, `Pump`, `Fan`, plus diagnostic `Unit ready`.
+Binary sensors: `Dehumidifying`, `Compressor`, `Pump`, `Fan`, `Fault` (see below), plus
+diagnostic `Unit ready`.
 
 Controls:
 
@@ -306,6 +308,102 @@ setpoint 54 with unit 59 % and handset 49 %: `0x40` set → satisfied (regulatin
 `0x40` clear → dehumidifying (regulating from the unit's own sensor). This matches the manual, where
 the handset display shows a different symbol in remote-sensor mode. The handset sits on 25 ft of
 cable, so this is the mechanism for regulating on the far end of the crawlspace.
+
+## Drain system: readable, panel-switched
+
+The unit stores which drain system is in use and reports it as **byte 6 bit `0x10`**:
+
+| byte 6 | Drain system | Panel `PUMP` LED |
+|---|---|---|
+| `0x10` | pump drain (integral pump lifts condensate) | on |
+| `0x00` | gravity drain (condensate falls to the drain port) | off |
+| `+0x04` | compressor running, added to either | — |
+
+The setting survives a mains power cycle and is exposed as the **`Drain mode`** text sensor
+(`Pump` / `Gravity`).
+
+**It cannot be set from the bus.** The manual's "hold the Drain button for 3 seconds" is a
+panel-only function: the handset has no equivalent (a 5 s hold emits one frame byte-for-byte
+identical to a tap), and no frame in the command space changes it — `01 02 00/02/03/04` and
+`01 03 00/01` all leave it untouched. Set it once on the panel and leave it; for a crawlspace
+that is pump.
+
+## GPP mode: a second setpoint the bus cannot see
+
+Pressing **GPP** on the panel switches the unit to an **absolute-humidity** setpoint in grains per
+pound (20–200) instead of the relative-humidity setpoint. These are two separate setpoints, and
+only one of them is on the wire:
+
+| | RH setpoint | GPP setpoint |
+|---|---|---|
+| Range | 35–90 (34 = continuous) | 20–200 gr/lb |
+| Reported on CAN | byte 1 | **no** |
+| Settable on CAN (`01 05`) | yes | **no** |
+| Governs when | RH mode | GPP mode |
+
+What follows from that, all measured:
+
+- **In GPP mode the unit ignores byte 1.** It regulates on the GPP setpoint, which Home Assistant
+  cannot see. Observed with setpoint 90 on the wire and 55 % RH on the sensor: the compressor ran
+  continuously. Any automation reading `Setpoint` and `Humidity` would conclude "satisfied" while
+  the machine dried flat out.
+- **The bus command is RH-only.** `01 05 96` (150 — valid only on the GPP scale) is rejected in
+  GPP mode, so the GPP setpoint can only be read and set on the panel.
+- **A power cycle does not clear it.** After off/on the unit was still in GPP mode and still
+  demanding 90 s later. Only a GPP press on the panel returns it to RH regulation.
+
+The GPP setpoint on the tested unit was **50 gr/lb — about 49 % RH at 20 °C**, so one accidental
+press quietly commits the machine to drying well below any sensible RH target, with no visible
+symptom in Home Assistant.
+
+### What `Fault` means
+
+`Fault` is status byte 5 bit `0x80`, and it exists to catch exactly the situation above:
+
+- **Set** — the unit is in an abnormal state: it is regulating outside the RH setpoint it reports.
+  In practice that means GPP mode, and the machine may be running continuously while `Setpoint`
+  and `Humidity` both look satisfied.
+- **Clear** — normal operation; the RH setpoint is what governs.
+
+It is named for the behaviour rather than a guessed cause, because the vendor documents nothing
+about this bit. What is certain is the correlation: it set when GPP mode engaged and cleared when
+the mode was exited, on every trial, and it also latched through a power-off.
+
+Because GPP mode cannot be read, set or cleared over CAN, **an alert on `Fault` is the only
+warning available** — treat it as required, not optional, for a unit you do not look at daily:
+
+```yaml
+alias: Dehumidifier - abnormal state
+trigger:
+  - platform: state
+    entity_id: binary_sensor.dehumidifier_fault
+    to: "on"
+    for: "00:02:00"
+action:
+  - service: persistent_notification.create
+    data:
+      title: Dehumidifier in abnormal state
+      message: >-
+        Unit is regulating outside its RH setpoint (status bit 0x80). Most likely
+        the panel is in GPP mode - press GPP once on the unit.
+```
+
+Pair it with a cause-agnostic runtime guard, which catches this and anything else that leaves the
+compressor running unattended:
+
+```yaml
+alias: Dehumidifier - running too long
+trigger:
+  - platform: state
+    entity_id: binary_sensor.dehumidifier_compressor
+    to: "on"
+    for: "01:00:00"
+action:
+  - service: persistent_notification.create
+    data:
+      title: Dehumidifier running 1 h non-stop
+      message: Check humidity, setpoint and the panel.
+```
 
 ## Command reliability
 
@@ -374,6 +472,14 @@ published *only* from received status frames, so the traffic is not an echo of t
 - 50 kbit/s first, then 125. Deriving the rate from an oscilloscope is more reliable than cycling them.
 - The pump is **momentary** (~28 s, self-terminating), hence a button rather than a switch. The
   integral pump lifts 19.6 ft, so the drain route must be established before it is tested.
+- **The panel is dead in standby.** Panel buttons do nothing until the unit is powered on, so a
+  panel-function test run against a unit that is merely plugged in produces no beep, no display
+  change and a flat payload — indistinguishable from "this function does not exist".
+- **`E2` from `ON/OFF + GPP` is benign.** On this revision that combination is a leftover from a
+  sibling model (where it toggled °C/°F) and displays `E2`; AlorAir support confirms it is caused
+  by an incorrect button operation and does not indicate a malfunction. `DRAIN + GPP` does show
+  coil temperature. Note the frame reports RH % and °C whatever the panel displays, so display
+  toggles do not corrupt the entities.
 - Renaming the ESPHome device does **not** rename existing Home Assistant entity IDs — they are
   sticky. Decide the name before adoption (`sensor.dehumidifier_*`), or budget a UI rename pass.
 - Retain the packaging and the return window until the write path is proven. Read-only success does
@@ -382,8 +488,10 @@ published *only* from received status frames, so the traffic is not an echo of t
   family and possibly the same mainboard, different controller revision, shifted bytes. Establish the
   layout on the delivered unit.
 
-**Status:** bench work complete. Read-only decode, all five handset commands, diagnostics, and
-remote-less polling with Home Assistant-averaged humidity are verified.
+**Status:** bench work complete. Read-only decode, all five handset commands, drain-mode and
+GPP-mode reporting, the `Fault` detector, and remote-less polling with Home Assistant-averaged
+humidity are verified. Drain mode and GPP mode are panel-only settings and deliberately not
+presented as controllable entities.
 
 ## License
 

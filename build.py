@@ -26,7 +26,7 @@ TPL = Path(
 PAGE_URL = "https://drivenbyentropy.github.io/alorair-hd35p-esp32-ha/"
 SUBTITLE = (
     "Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: "
-    "RJ45 CAN tap, ESPHome bridge, decoded protocol, 20 entities."
+    "RJ45 CAN tap, ESPHome bridge, decoded protocol, 23 entities."
 )
 FOOTER = (
     "Compiled {date} from the project records in "
