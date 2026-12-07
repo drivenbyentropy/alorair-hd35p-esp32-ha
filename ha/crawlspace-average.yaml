@@ -1,0 +1,114 @@
+# Feeding the HD35P the crawlspace average — selectable in Home Assistant
+#
+# The ESP32 node imports exactly two entities, by name, at compile time:
+#     sensor.crawlspace_humidity_average
+#     sensor.crawlspace_temperature_average
+# Everything else lives here in Home Assistant: which sensors contribute, how they are
+# combined, and what happens when one of them dies.
+#
+# Paste the three top-level keys below into configuration.yaml (or into a file under
+# `homeassistant: packages:`). Then Developer Tools -> YAML -> reload "Template entities"
+# (input_text needs a restart the first time).
+#
+# SET THE MEMBERS ONCE, then edit them from any dashboard, script or automation:
+#   Developer Tools -> Actions -> input_text.set_value
+#     entity_id: input_text.crawlspace_humidity_members
+#     value: "sensor.bay_a_humidity, sensor.bay_b_humidity, sensor.far_end_humidity"
+#
+# Verify the entity ID is exactly sensor.crawlspace_humidity_average after creation. Home
+# Assistant derives it from the name; if that name already exists it appends _2 and the
+# node will never see the value (it will sit on its 120 s fallback).
+
+input_text:
+  crawlspace_humidity_members:
+    name: Crawlspace humidity members
+    max: 255
+    icon: mdi:format-list-bulleted
+    initial: "sensor.bay_a_humidity, sensor.bay_b_humidity, sensor.far_end_humidity"
+
+  crawlspace_temperature_members:
+    name: Crawlspace temperature members
+    max: 255
+    icon: mdi:format-list-bulleted
+    initial: "sensor.bay_a_temperature, sensor.bay_b_temperature, sensor.far_end_temperature"
+
+template:
+  - sensor:
+      # ---- humidity -------------------------------------------------------------
+      # The ESP32 reads this entity. Empty list, all-invalid members or a typo in the
+      # input_text all end up as `unavailable`, which the firmware treats as "stale" and
+      # falls back to the unit's own sensor -- a safe failure, not a silent wrong number.
+      - name: "Crawlspace humidity average"
+        unique_id: crawlspace_humidity_average
+        unit_of_measurement: "%"
+        device_class: humidity
+        state_class: measurement
+        availability: >-
+          {{ expand(states('input_text.crawlspace_humidity_members').split(',')
+                    | map('trim') | reject('eq', '') | list)
+             | selectattr('state', 'is_number') | list | count > 0 }}
+        state: >-
+          {% set ns = namespace(total=0.0, n=0) %}
+          {% for m in expand(states('input_text.crawlspace_humidity_members').split(',')
+                             | map('trim') | reject('eq', '') | list) %}
+            {% if m.state is is_number %}
+              {% set ns.total = ns.total + (m.state | float) %}
+              {% set ns.n = ns.n + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ (ns.total / ns.n) | round(0) | int if ns.n > 0 else 'unavailable' }}
+        attributes:
+          contributors: >-
+            {{ expand(states('input_text.crawlspace_humidity_members').split(',')
+                      | map('trim') | reject('eq', '') | list)
+               | selectattr('state', 'is_number') | map(attribute='entity_id') | list }}
+          contributor_count: >-
+            {{ expand(states('input_text.crawlspace_humidity_members').split(',')
+                      | map('trim') | reject('eq', '') | list)
+               | selectattr('state', 'is_number') | list | count }}
+
+      # ---- temperature ----------------------------------------------------------
+      - name: "Crawlspace temperature average"
+        unique_id: crawlspace_temperature_average
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        availability: >-
+          {{ expand(states('input_text.crawlspace_temperature_members').split(',')
+                    | map('trim') | reject('eq', '') | list)
+             | selectattr('state', 'is_number') | list | count > 0 }}
+        state: >-
+          {% set ns = namespace(total=0.0, n=0) %}
+          {% for m in expand(states('input_text.crawlspace_temperature_members').split(',')
+                             | map('trim') | reject('eq', '') | list) %}
+            {% if m.state is is_number %}
+              {% set ns.total = ns.total + (m.state | float) %}
+              {% set ns.n = ns.n + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ (ns.total / ns.n) | round(1) if ns.n > 0 else 'unavailable' }}
+
+automation:
+  # ---- is the feed actually reaching the unit? ----------------------------------
+  # sensor.dehumidifier_fed_humidity is what the node says it is presenting to the unit.
+  # If that disagrees with the average for 10 minutes, the feed is not getting through:
+  # Remote emulation is off, the entity ID is wrong, or the node is on its fallback.
+  - alias: Dehumidifier - fed humidity not following the average
+    id: dehumidifier_fed_humidity_drift
+    trigger:
+      - platform: template
+        value_template: >-
+          {{ states('sensor.crawlspace_humidity_average') not in ['unknown','unavailable']
+             and states('sensor.dehumidifier_fed_humidity') not in ['unknown','unavailable']
+             and (states('sensor.crawlspace_humidity_average') | float
+                  - states('sensor.dehumidifier_fed_humidity') | float) | abs > 2 }}
+        for: "00:10:00"
+    action:
+      - service: persistent_notification.create
+        data:
+          title: Dehumidifier not using the averaged humidity
+          message: >-
+            The unit is being fed {{ states('sensor.dehumidifier_fed_humidity') }}% but the
+            crawlspace average is {{ states('sensor.crawlspace_humidity_average') }}%.
+            Check Remote emulation is on, the entity ID is exactly
+            sensor.crawlspace_humidity_average, and that the template sensor exists.

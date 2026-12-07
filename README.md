@@ -434,33 +434,140 @@ Frames are **absolute, never toggles**: `01 01 01` = on, `01 01 00` = off. A tog
 the first time a command is lost or the handset is used. The negative test passes as well: an
 out-of-range setpoint (`01 05 C8 …`) leaves the unit's state untouched, so commands are validated.
 
-## Removing the handset: the bus is request/response
+## Remote emulation: regulate on a Home Assistant average
 
-**All 426 status frames in the button capture arrived 0.1 ms after a poll** from the handset (p90
-0.2 ms). The unit does not transmit spontaneously: with the handset removed it is completely silent,
-which freezes every sensor *and* breaks verify-and-retry, because each command retries three times and
-never confirms. Measured on the bench: handset unplugged, polling off → 0 frames received, 0
-transmitted.
+The unit's own humidity sensor sits at its inlet. The handset carries a second sensor, and when the
+sensor source is set to the handset, *that* is the reading the humidistat obeys. The node can take
+the handset's place — sending the poll frames and putting a number of your choosing into them — so
+the unit regulates on a value Home Assistant computes from any sensors you like, typically an
+average across the whole space rather than one local spot.
 
-Remote-less operation is therefore a firmware change:
+This works only because the bus is strictly request/response: **all 426 status frames measured
+arrived 0.1 ms after a poll**. The unit never transmits unprompted, so with no poller it is
+completely silent — which is why removing the handset is a firmware job, not just unplugging a
+cable.
 
-1. **Poll emitter** — `interval: 60ms` sends `01 00 00 <RH> <degC> 00 00 00` (~17/s, matching the
-   handset's observed rate). Result: 16.2 frames/s returned, 97 % reply rate, 0 bus errors.
-2. **Supplied values** — bytes 3–4 of the poll *are* the remote's readings, and with the source set to
-   remote they are what the humidistat regulates on. Two `platform: homeassistant` sensors import
-   `sensor.crawlspace_humidity_average` / `..._temperature_average`, so Home Assistant performs the
-   averaging and the unit regulates on a crawlspace average instead of one sensor's local reading.
-3. **Fallback chain** — fresh HA value (<120 s, in range) → the unit's own reported reading → 50 %/20 °C.
-   An HA outage degrades to normal internal-sensor behaviour rather than to invalid data.
+Three layers, each replaceable on its own:
 
-Gating: the poller sits behind a `Remote emulation` switch with `restore_mode: ALWAYS_OFF`. The
-handset must not be connected while polling — two pollers on one bus contend, and the unit may answer
-either. The switch is turned off *before* the handset is reconnected. Command frames carry the same
-supplied values, so the unit sees one consistent "remote" across polls and commands.
+| Layer | Where | Role |
+|---|---|---|
+| **Average** | Home Assistant | combines the sensors you select into `sensor.crawlspace_humidity_average` and `..._temperature_average` |
+| **Import** | ESP32 | `platform: homeassistant` reads those two entities, with a 120 s freshness window |
+| **Poll emitter** | ESP32 → unit | `01 00 00 <RH> <°C> 00 00 00` every 60 ms (~17/s); bytes 3–4 *are* the "remote's" readings |
 
-Verification: with the handset physically unplugged, 5/5 commands (power on, setpoint, source,
-setpoint, power off) were confirmed from the unit's own replies. `Power` is `optimistic: false` and is
-published *only* from received status frames, so the traffic is not an echo of the transmitted polls.
+Measured with the handset unplugged: 16.2 frames/s returned, 97 % reply rate, 0 bus errors.
+
+### The two switches do different jobs
+
+Both are needed, and they live in different places:
+
+| | `Remote emulation` | `Remote sensor` |
+|---|---|---|
+| Lives on | the ESP32 node (a local mode) | the unit (a device setting; frame `01 04 01` / `01 04 00`) |
+| Means | *"I am the handset"* — poll and carry the fed readings | *"regulate on the remote's reading, not your internal sensor"* |
+| Evidence | frames returning ~16/s | status byte bit **`0x40`** set |
+| Requires | handset **physically unplugged** | a remote to exist — emulation, or the real handset |
+
+Neither alone does anything useful:
+
+- **Emulation on, source off** — the unit hears your number every 60 ms and ignores it, regulating
+  on its own sensor. It looks connected and does nothing.
+- **Source on, no remote** — the unit is told to trust a sensor that is not transmitting. Do not
+  leave it in that state.
+
+### Configure (Home Assistant)
+
+Full package: [`ha/crawlspace-average.yaml`](ha/crawlspace-average.yaml). Membership is kept in an
+`input_text` helper, so it is *data* — change it from a dashboard, a script, an automation or a
+service call, with no ESP32 involvement:
+
+```yaml
+input_text:
+  crawlspace_humidity_members:
+    name: Crawlspace humidity members
+    max: 255
+    initial: "sensor.bay_a_humidity, sensor.bay_b_humidity, sensor.far_end_humidity"
+
+template:
+  - sensor:
+      - name: "Crawlspace humidity average"      # -> sensor.crawlspace_humidity_average
+        unique_id: crawlspace_humidity_average   # this is what the node imports
+        unit_of_measurement: "%"
+        device_class: humidity
+        state_class: measurement
+        state: >-
+          {% set ns = namespace(total=0.0, n=0) %}
+          {% for m in expand(states('input_text.crawlspace_humidity_members').split(',')
+                             | map('trim') | reject('eq', '') | list) %}
+            {% if m.state is is_number %}
+              {% set ns.total = ns.total + (m.state | float) %}
+              {% set ns.n = ns.n + 1 %}
+            {% endif %}
+          {% endfor %}
+          {{ (ns.total / ns.n) | round(0) | int if ns.n > 0 else 'unavailable' }}
+```
+
+Change members at any time:
+
+```yaml
+service: input_text.set_value
+target: {entity_id: input_text.crawlspace_humidity_members}
+data: {value: "sensor.bay_a_humidity, sensor.new_sensor"}
+```
+
+**The resulting entity ID must be exactly `sensor.crawlspace_humidity_average`** (and
+`..._temperature_average`). Home Assistant derives it from the name; if that name is already taken
+it appends `_2`, the node never sees the value, and everything silently stays on the fallback. This
+is the single most likely way to get the feature wrong.
+
+The firmware side needs nothing beyond the two imports already in `common.yaml`:
+
+```yaml
+- platform: homeassistant
+  id: ha_rh
+  entity_id: sensor.crawlspace_humidity_average
+  internal: true
+```
+
+### Activate
+
+1. Create the average in Home Assistant and confirm the entity ID is exact and numeric.
+2. **Unplug the handset** from the breakout.
+3. Turn **`Remote emulation` on**. `Fed humidity` should now show your average instead of the unit's
+   own reading.
+4. Turn the **unit on** — the humidistat only acts when powered.
+5. Turn **`Remote sensor` on** and confirm status byte bit `0x40` is set.
+6. Confirm **`Fault` is clear** — GPP mode overrides the RH target entirely and would defeat all of
+   the above.
+
+Reversal is two steps: turn `Remote emulation` off, replug the handset.
+
+### Verify
+
+Not by comparing numbers. The unit keeps reporting **its own** humidity in byte 0 whichever source
+is active, so `Humidity` and `Fed humidity` agreeing proves nothing. Put the **setpoint between the
+two readings** instead:
+
+| | average | unit's own sensor | setpoint | expected |
+|---|---|---|---|---|
+| regulating on the average | 50 % | 60 % | **55 %** | satisfied, compressor off |
+| regulating on its internal sensor | 50 % | 60 % | **55 %** | demand, compressor running |
+
+That is how the source was originally resolved (setpoint 54, unit 59 %, handset 49 % → `0x40` set
+meant satisfied).
+
+### Failure modes
+
+- **Never run two pollers.** Emulation on requires the handset out; turn emulation off *before*
+  replugging it. Two pollers on one bus produces flapping readings and command contention — at
+  50 kbit/s the bus load is only ~17 %, so this is a confusion, not damage.
+- **A dead feed degrades safely.** Fallback order: fresh HA value (<120 s, in range) → the unit's
+  own reading → 50 % / 20 °C. An empty or invalid member list makes the template `unavailable`,
+  which the firmware treats as stale, so an HA outage behaves like the internal sensor rather than
+  feeding the unit a wrong number.
+- **With emulation off and the handset out, the bus is silent.** Every entity freezes, and
+  verify-and-retry cannot confirm commands. After a reboot the entities publish `nan`, which Home
+  Assistant renders as *Unknown* — visually identical to a broken cable.
 
 ## Additional findings
 
