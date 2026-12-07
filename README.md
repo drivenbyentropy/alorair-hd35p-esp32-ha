@@ -434,13 +434,18 @@ Frames are **absolute, never toggles**: `01 01 01` = on, `01 01 00` = off. A tog
 the first time a command is lost or the handset is used. The negative test passes as well: an
 out-of-range setpoint (`01 05 C8 …`) leaves the unit's state untouched, so commands are validated.
 
-## Remote emulation: regulate on a Home Assistant average
+## Remote emulation: regulate on a Home Assistant reading
 
 The unit's own humidity sensor sits at its inlet. The handset carries a second sensor, and when the
 sensor source is set to the handset, *that* is the reading the humidistat obeys. The node can take
 the handset's place — sending the poll frames and putting a number of your choosing into them — so
-the unit regulates on a value Home Assistant computes from any sensors you like, typically an
-average across the whole space rather than one local spot.
+the unit regulates on a humidity value that comes from Home Assistant instead of from the unit's own
+inlet.
+
+That value does **not** have to be an average. It is whatever numeric humidity entity you point the
+node at: a single sensor placed where you actually want to control (the damp corner, the far end,
+next to the wood you care about), an average across several, a minimum, or any expression you can
+write as a template. Averaging is a common choice, not part of the mechanism.
 
 This works only because the bus is strictly request/response: **all 426 status frames measured
 arrived 0.1 ms after a poll**. The unit never transmits unprompted, so with no poller it is
@@ -451,11 +456,33 @@ Three layers, each replaceable on its own:
 
 | Layer | Where | Role |
 |---|---|---|
-| **Average** | Home Assistant | combines the sensors you select into `sensor.crawlspace_humidity_average` and `..._temperature_average` |
+| **Source value** | Home Assistant | the humidity entity you point the node at — one sensor, an average, or a template. `sensor.crawlspace_humidity_average` by default |
 | **Import** | ESP32 | `platform: homeassistant` reads those two entities, with a 120 s freshness window |
 | **Poll emitter** | ESP32 → unit | `01 00 00 <RH> <°C> 00 00 00` every 60 ms (~17/s); bytes 3–4 *are* the "remote's" readings |
 
 Measured with the handset unplugged: 16.2 frames/s returned, 97 % reply rate, 0 bus errors.
+
+### Where the number comes from
+
+Three shapes, all identical as far as the firmware is concerned — it only ever asks Home Assistant
+for a number:
+
+| Approach | Use when | How |
+|---|---|---|
+| **A single sensor** | one location is the one that matters — hold *that* spot at target | point the import at an existing entity; no template needed |
+| **An average** | the space varies and you want a representative reading | a `min_max` helper ("Mean"), or the package below |
+| **Anything else** | weighted values, offset-corrected sensors, a minimum, a clamped or rate-limited value | a template sensor; the node cannot tell the difference |
+
+The firmware default is `sensor.crawlspace_humidity_average` plus `..._temperature_average`. To
+regulate on a single sensor, or on any entity with a different name, change one line and reflash —
+no other logic is involved:
+
+```yaml
+- platform: homeassistant
+  id: ha_rh
+  entity_id: sensor.your_entity_here   # any numeric humidity entity
+  internal: true
+```
 
 ### The two switches do different jobs
 
@@ -477,9 +504,14 @@ Neither alone does anything useful:
 
 ### Configure (Home Assistant)
 
-Full package: [`ha/crawlspace-average.yaml`](ha/crawlspace-average.yaml). Membership is kept in an
-`input_text` helper, so it is *data* — change it from a dashboard, a script, an automation or a
-service call, with no ESP32 involvement:
+**If one sensor is enough, there is nothing to build.** Put its entity ID in the `entity_id:` line
+above and reflash. For several fixed sensors, a `min_max` helper set to "Mean" is the point-and-click
+equivalent — though its member list can only be edited in the UI.
+
+**To change the members without touching YAML,** use the package:
+[`ha/crawlspace-average.yaml`](ha/crawlspace-average.yaml). Membership is kept in an `input_text`
+helper, so it is *data* — change it from a dashboard, a script, an automation or a service call, with
+no ESP32 involvement:
 
 ```yaml
 input_text:
@@ -515,8 +547,8 @@ target: {entity_id: input_text.crawlspace_humidity_members}
 data: {value: "sensor.bay_a_humidity, sensor.new_sensor"}
 ```
 
-**The resulting entity ID must be exactly `sensor.crawlspace_humidity_average`** (and
-`..._temperature_average`). Home Assistant derives it from the name; if that name is already taken
+**With the package, the resulting entity ID must be exactly `sensor.crawlspace_humidity_average`**
+(and `..._temperature_average`). Home Assistant derives it from the name; if that name is already taken
 it appends `_2`, the node never sees the value, and everything silently stays on the fallback. This
 is the single most likely way to get the feature wrong.
 

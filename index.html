@@ -787,12 +787,16 @@ commands ended in the requested state, with the retry firing on 2 of 20.</p>
 <p>Frames are <strong>absolute, never toggles</strong>: <code>01 01 01</code> = on, <code>01 01 00</code> = off. A toggle drifts out of sync
 the first time a command is lost or the handset is used. The negative test passes as well: an
 out-of-range setpoint (<code>01 05 C8 …</code>) leaves the unit's state untouched, so commands are validated.</p>
-<h2>Remote emulation: regulate on a Home Assistant average</h2>
+<h2>Remote emulation: regulate on a Home Assistant reading</h2>
 <p>The unit's own humidity sensor sits at its inlet. The handset carries a second sensor, and when the
 sensor source is set to the handset, <em>that</em> is the reading the humidistat obeys. The node can take
 the handset's place — sending the poll frames and putting a number of your choosing into them — so
-the unit regulates on a value Home Assistant computes from any sensors you like, typically an
-average across the whole space rather than one local spot.</p>
+the unit regulates on a humidity value that comes from Home Assistant instead of from the unit's own
+inlet.</p>
+<p>That value does <strong>not</strong> have to be an average. It is whatever numeric humidity entity you point the
+node at: a single sensor placed where you actually want to control (the damp corner, the far end,
+next to the wood you care about), an average across several, a minimum, or any expression you can
+write as a template. Averaging is a common choice, not part of the mechanism.</p>
 <p>This works only because the bus is strictly request/response: <strong>all 426 status frames measured
 arrived 0.1 ms after a poll</strong>. The unit never transmits unprompted, so with no poller it is
 completely silent — which is why removing the handset is a firmware job, not just unplugging a
@@ -808,9 +812,9 @@ cable.</p>
 </thead>
 <tbody>
 <tr>
-<td><strong>Average</strong></td>
+<td><strong>Source value</strong></td>
 <td>Home Assistant</td>
-<td>combines the sensors you select into <code>sensor.crawlspace_humidity_average</code> and <code>..._temperature_average</code></td>
+<td>the humidity entity you point the node at — one sensor, an average, or a template. <code>sensor.crawlspace_humidity_average</code> by default</td>
 </tr>
 <tr>
 <td><strong>Import</strong></td>
@@ -825,6 +829,43 @@ cable.</p>
 </tbody>
 </table>
 <p>Measured with the handset unplugged: 16.2 frames/s returned, 97 % reply rate, 0 bus errors.</p>
+<h3>Where the number comes from</h3>
+<p>Three shapes, all identical as far as the firmware is concerned — it only ever asks Home Assistant
+for a number:</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Use when</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A single sensor</strong></td>
+<td>one location is the one that matters — hold <em>that</em> spot at target</td>
+<td>point the import at an existing entity; no template needed</td>
+</tr>
+<tr>
+<td><strong>An average</strong></td>
+<td>the space varies and you want a representative reading</td>
+<td>a <code>min_max</code> helper ("Mean"), or the package below</td>
+</tr>
+<tr>
+<td><strong>Anything else</strong></td>
+<td>weighted values, offset-corrected sensors, a minimum, a clamped or rate-limited value</td>
+<td>a template sensor; the node cannot tell the difference</td>
+</tr>
+</tbody>
+</table>
+<p>The firmware default is <code>sensor.crawlspace_humidity_average</code> plus <code>..._temperature_average</code>. To
+regulate on a single sensor, or on any entity with a different name, change one line and reflash —
+no other logic is involved:</p>
+<pre><code class="language-yaml">- platform: homeassistant
+  id: ha_rh
+  entity_id: sensor.your_entity_here   # any numeric humidity entity
+  internal: true
+</code></pre>
 <h3>The two switches do different jobs</h3>
 <p>Both are needed, and they live in different places:</p>
 <table>
@@ -866,9 +907,13 @@ cable.</p>
   leave it in that state.</li>
 </ul>
 <h3>Configure (Home Assistant)</h3>
-<p>Full package: <a href="ha/crawlspace-average.yaml"><code>ha/crawlspace-average.yaml</code></a>. Membership is kept in an
-<code>input_text</code> helper, so it is <em>data</em> — change it from a dashboard, a script, an automation or a
-service call, with no ESP32 involvement:</p>
+<p><strong>If one sensor is enough, there is nothing to build.</strong> Put its entity ID in the <code>entity_id:</code> line
+above and reflash. For several fixed sensors, a <code>min_max</code> helper set to "Mean" is the point-and-click
+equivalent — though its member list can only be edited in the UI.</p>
+<p><strong>To change the members without touching YAML,</strong> use the package:
+<a href="ha/crawlspace-average.yaml"><code>ha/crawlspace-average.yaml</code></a>. Membership is kept in an <code>input_text</code>
+helper, so it is <em>data</em> — change it from a dashboard, a script, an automation or a service call, with
+no ESP32 involvement:</p>
 <pre><code class="language-yaml">input_text:
   crawlspace_humidity_members:
     name: Crawlspace humidity members
@@ -898,8 +943,8 @@ template:
 target: {entity_id: input_text.crawlspace_humidity_members}
 data: {value: &quot;sensor.bay_a_humidity, sensor.new_sensor&quot;}
 </code></pre>
-<p><strong>The resulting entity ID must be exactly <code>sensor.crawlspace_humidity_average</code></strong> (and
-<code>..._temperature_average</code>). Home Assistant derives it from the name; if that name is already taken
+<p><strong>With the package, the resulting entity ID must be exactly <code>sensor.crawlspace_humidity_average</code></strong>
+(and <code>..._temperature_average</code>). Home Assistant derives it from the name; if that name is already taken
 it appends <code>_2</code>, the node never sees the value, and everything silently stays on the fallback. This
 is the single most likely way to get the feature wrong.</p>
 <p>The firmware side needs nothing beyond the two imports already in <code>common.yaml</code>:</p>

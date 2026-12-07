@@ -1,4 +1,9 @@
-# Feeding the HD35P the crawlspace average — selectable in Home Assistant
+# Feeding the HD35P a Home Assistant humidity value — with switchable membership
+#
+# The value does not have to be an average: a single sensor at the spot you care about works just
+# as well. If you only ever want ONE sensor, skip this file entirely and point the firmware's
+# `entity_id:` at that sensor directly. Use this package when you want to change which sensors
+# contribute without editing YAML.
 #
 # The ESP32 node imports exactly two entities, by name, at compile time:
 #     sensor.crawlspace_humidity_average
