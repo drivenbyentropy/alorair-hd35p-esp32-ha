@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HD35P (non-Wi-Fi Sentinel) over CAN — ESPHome + Home Assistant</title>
+<title>AlorAir Sentinel HD35P: ESPHome + Home Assistant</title>
 <style>
 :root{color-scheme:light dark;--h:#0f8a5f;--m:#6b7280;--l:#e5e7eb;--c:#fff;--t:#111827;--code:#f3f4f6}
 @media (prefers-color-scheme:dark){:root{--c:#15181d;--t:#e8eaed;--l:#2b3038;--m:#9aa3af;--code:#1e232a}}
@@ -38,109 +38,103 @@ footer{margin-top:46px;padding-top:16px;border-top:1px solid var(--l);color:var(
 }
 </style></head><body><main>
 <!-- Drop the badge for a finished report; keep it while the text is unapproved. -->
-<h1>HD35P (non-Wi-Fi Sentinel) over CAN — ESPHome + Home Assistant</h1>
+<h1>AlorAir Sentinel HD35P: ESPHome + Home Assistant</h1>
 <p class="sub">Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: RJ45 CAN tap, ESPHome bridge, decoded protocol, 23 entities.</p>
-<p>Two-way local control of an <strong>AlorAir Sentinel HD35P</strong> (35-pint crawlspace unit, non-Wi-Fi, wired
-remote jack) is working with ESPHome + Home Assistant, with no cloud dependency. The HD55P/HD55S work
-in the <a href="https://community.home-assistant.io/t/automate-alorair-sentinel-hd55-dehumidifier/306084">Home Assistant community thread</a>
+<p>Control the <strong>non-Wi-Fi AlorAir Sentinel HD35P dehumidifier locally</strong> from Home Assistant using an ESP32 connected to the unit's RJ45 remote port.</p>
+<ul>
+<li>No cloud service is required.</li>
+<li>Home Assistant can monitor the dehumidifier and send commands.</li>
+<li>You can use the unit's wired remote, or replace it with a humidity reading from Home Assistant.</li>
+<li>The project includes wiring details, ESPHome configuration, protocol notes, and troubleshooting guidance.</li>
+</ul>
+<p>The HD55P/HD55S work in the <a href="https://community.home-assistant.io/t/automate-alorair-sentinel-hd55-dehumidifier/306084">Home Assistant community thread</a>
 and <a href="https://github.com/EiNSTeiN-/esphome-alorair-sentinel-hd55p">EiNSTeiN's esphome-alorair-sentinel-hd55p repository</a>
-provided the starting point, but the
-HD35P is a <strong>different controller revision</strong>: 50 kbit/s, and the byte map is shifted relative to the
-published HD35P documents. The following describes what works on the delivered unit, including fields
-that are not documented elsewhere.</p>
-<p><strong>Unit examined</strong> — from the nameplate of the delivered machine, so the revision below is unambiguous:</p>
+provided the starting point. This machine is a <strong>different controller revision</strong> — 50 kbit/s, with a
+byte map shifted from the published HD35P documents — so what follows describes the revision tested
+here.</p>
+<blockquote>
+<p><strong>Important:</strong> These findings were verified on one Sentinel HD35P manufactured on 2025-12-10. Other HD35P production revisions, and other models in the Sentinel family, may use a different CAN protocol. Check your unit before relying on this configuration.</p>
+</blockquote>
+<h2>1. What you need</h2>
+<h3>Required hardware</h3>
 <table>
 <thead>
 <tr>
-<th>Nameplate</th>
-<th></th>
+<th>Item</th>
+<th>Purpose</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Model</td>
-<td><strong>Sentinel HD35P</strong></td>
+<td>AlorAir Sentinel HD35P, non-Wi-Fi version</td>
+<td>The dehumidifier. It must have the wired RJ45 remote port.</td>
 </tr>
 <tr>
-<td>Build date</td>
-<td>manufactured <strong>2025-12-10</strong></td>
+<td>Olimex ESP32-EVB-IND</td>
+<td>ESP32 board with Ethernet and an onboard CAN transceiver.</td>
 </tr>
 <tr>
-<td>Power supply</td>
-<td>110–120 V AC, 60 Hz, <strong>2.9 A</strong></td>
+<td>5 V power supply</td>
+<td>Powers the Olimex board. Use micro-USB or its 5 V terminal.</td>
 </tr>
 <tr>
-<td>BCSC / full-load current</td>
-<td>15 A / 0.41 A</td>
+<td>RJ45 male breakout with screw terminals</td>
+<td>Connects the dehumidifier's remote port to the ESP32. A short flexible lead is preferable.</td>
 </tr>
 <tr>
-<td>Compressor</td>
-<td>RLA <strong>2.2 A</strong>, LRA <strong>13.2 A</strong></td>
-</tr>
-<tr>
-<td>Fan motor</td>
-<td>0.05 HP</td>
-</tr>
-<tr>
-<td>Refrigerant</td>
-<td>R32, <strong>6.35 oz</strong>, safety group <strong>A2L</strong></td>
-</tr>
-<tr>
-<td>Max design pressure</td>
-<td>35 bar high side / 15 bar low side</td>
-</tr>
-<tr>
-<td>Capacity</td>
-<td>35 PPD @ 80 °F / 60 % RH — and <strong>23 PPD @ 65 °F / 60 % RH</strong></td>
-</tr>
-<tr>
-<td>Approval</td>
-<td>ETL Intertek <strong>4007648</strong>, conforms to UL 60335-1 / -2-40, CSA C22.2 No. 60335-1 / -2-40</td>
+<td>Ethernet cable (optional)</td>
+<td>For the Ethernet version of the ESPHome firmware.</td>
 </tr>
 </tbody>
 </table>
-<p>The published specification gives a humidistat range of 25–80 % in 5 % steps, while this unit's
-setpoint value on the bus runs <strong>35–90 in 1 % steps</strong>, with 34 meaning continuous mode. Both the range
-and the field map were taken from this machine, not from the manual.</p>
-<h2>Hardware</h2>
+<p>The Wi-Fi version of the dehumidifier is not suitable for this local wired integration.</p>
+<p>The stock wired remote is optional. You do not need it for normal Home Assistant control. It was used during protocol testing and can be useful as a fallback control.</p>
+<h3>Why this ESP32 board?</h3>
+<p>The Olimex ESP32-EVB-IND was chosen because it has an onboard CAN transceiver and Ethernet. It can be flashed over USB without soldering.</p>
+<p>The ECAN-E02 is another possible board, but this project would require soldering wires to six small, coated pads inside its case.</p>
+<h2>2. Wiring the ESP32 to the dehumidifier</h2>
+<p>The dehumidifier's RJ45 remote port carries CAN data. It is <strong>not an Ethernet connection</strong>.</p>
+<h3>RJ45 pinout</h3>
 <table>
 <thead>
 <tr>
-<th>Part</th>
-<th>Notes</th>
+<th style="text-align: right;">RJ45 pin</th>
+<th>Signal</th>
+<th>Connect to Olimex</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>AlorAir Sentinel HD35P, non-Wi-Fi</td>
-<td>The unit with the RJ45 remote jack. The Wi-Fi variant is not usable for a local-only integration.</td>
+<td style="text-align: right;">4</td>
+<td>CAN_L</td>
+<td><code>L</code></td>
 </tr>
 <tr>
-<td><strong>Olimex ESP32-EVB-IND</strong></td>
-<td>Used instead of the ECAN-E02. Ethernet, onboard CAN transceiver on screw terminals, <strong>USB flashing with no soldering</strong>. The ECAN-E02 requires wires soldered to six ~0.5 mm conformal-coated pads inside the case.</td>
+<td style="text-align: right;">5</td>
+<td>CAN_H</td>
+<td><code>H</code></td>
 </tr>
 <tr>
-<td>5 V supply for the board</td>
-<td>The Olimex takes <strong>5 V</strong> (micro-USB or the 5 V terminal).</td>
+<td style="text-align: right;">8</td>
+<td>Ground</td>
+<td><code>G</code></td>
 </tr>
 <tr>
-<td>RJ45 male breakout with screw terminals (FdcZeyxior 2-pack, 20 cm lead)</td>
-<td>Plugs into the unit's remote jack; the handset and the ESP32 then share the bus. The flexible lead matters: a rigid breakout board levers on the plastic socket.</td>
-</tr>
-<tr>
-<td>The stock wired remote</td>
-<td>Not required for Home Assistant or ESP32 control — it was bought only to characterise the protocol during reverse engineering. Useful during that work: it proves the port works, supplies reference values for decoding, and serves as a fallback control head.</td>
-</tr>
-<tr>
-<td>CAT-5 patch cable</td>
-<td>Also not required for Home Assistant or ESP32 control — it was used during the reverse-engineering work to keep the handset inline in the tap and to reach the unit. Only 3 of its conductors are used.</td>
+<td style="text-align: right;">7</td>
+<td>+5 V output from dehumidifier</td>
+<td><strong>Leave disconnected and insulate</strong></td>
 </tr>
 </tbody>
 </table>
-<h2>Wiring</h2>
-<p><code>RJ45 pin 4 = CAN_L</code>, <code>pin 5 = CAN_H</code>, <code>pin 8 = GND</code>. <strong>Pin 7 is +5 V out of the unit — leave it
-disconnected and insulated.</strong> It must not power the bridge and must never touch the 12 V side.</p>
-<p>At the Olimex these land on the <code>G H L</code> screw terminals: <code>G</code> = CAN_G/GND, <code>H</code> = CAN_H, <code>L</code> = CAN_L.</p>
+<p>The Olimex screw terminals are labelled:</p>
+<ul>
+<li><code>G</code> = CAN ground</li>
+<li><code>H</code> = CAN high</li>
+<li><code>L</code> = CAN low</li>
+</ul>
+<p><strong>Do not use pin 7 to power the ESP32.</strong> Leave it disconnected and insulated. Never connect it to the 12 V side.</p>
+<p>Use a continuity meter to identify the breakout's terminals by checking them against the RJ45 plug contacts. Do not rely on the breakout's printed order, wire colours, or T568B colour convention.</p>
+<h3>Wiring diagram</h3>
 <figure style="margin:22px 0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 648" width="100%" role="img"
      aria-labelledby="wt wd">
   <title id="wt">Wiring: HD35P RJ45 remote jack to the Olimex ESP32-EVB CAN terminals via an RJ45 breakout</title>
@@ -266,146 +260,114 @@ disconnected and insulated.</strong> It must not power the bridge and must never
   <text class="note" x="188" y="622">Number the breakout terminals by continuity — printed order, colours and T568B are unreliable.</text>
 
   </svg></figure>
-<p>Number the breakout terminals with a continuity meter against the plug contacts; the printed order,
-the conductor colours and T568B are not reliable.</p>
-<p>Two electrical details dominate troubleshooting:</p>
-<p><strong>1. Termination.</strong> Meter across CAN_H/CAN_L:
-- unit alone = <strong>120 Ω</strong> (the unit terminates its end);
-- unit + handset = <strong>60 Ω</strong> (the handset terminates too).</p>
-<p>60 Ω is correct for the assembled rig. The Olimex carries R15 = 120 Ω across CANH/CANL gated by
-solder jumper <code>CAN_T1</code>, <strong>which ships open</strong> — leave it open for a mid-bus listener stub. A third
-terminator reads ~40 Ω, and that is the fault worth looking for.</p>
-<p><strong>2. CANH/CAN_L are not interchangeable.</strong> A termination resistor is symmetric, so a reversed pair still
-meters 60 Ω, and the dehumidifier keeps communicating with its own handset — only the bridge node is
-silenced. The symptom is zero frames at every bit rate, no bus errors, and a healthy impedance reading.</p>
-<p>The correct state, checked with the unit running and a DC voltmeter, black probe on <code>G</code>:</p>
-<ul>
-<li>recessive is ~2.5 V; dominant pulls CAN_H up toward ~3.5 V and CAN_L down toward ~1.5 V;</li>
-<li>therefore <strong>the terminal labelled <code>H</code> reads higher on average than the one labelled <code>L</code></strong>. These two
-  figures are the acceptance criterion for the tap; the H/L pair is only correct when that relation
-  holds.</li>
-</ul>
-<h2>ESPHome</h2>
-<p><code>board: esp32-evb</code>, <code>framework: esp-idf</code>, ESPHome 2026.10.1. Onboard CAN is <strong>TX GPIO5 / RX GPIO35</strong>.
-Ethernet is LAN8720 (<code>mdc 23</code>, <code>mdio 18</code>, <code>clk GPIO0 CLK_EXT_IN</code>, <code>phy_addr 0</code>; add <code>power_pin: GPIO12</code>
-only if the PHY refuses to link). Flashing is over USB (CH340) — no serial pads, no soldering — and OTA afterwards. The commands are in
-<a href="#flashing">Flashing</a> below.</p>
-<pre><code class="language-yaml">canbus:
-  - platform: esp32_can
-    id: can0
-    tx_pin: GPIO5
-    rx_pin: GPIO35
-    can_id: 0x123
-    bit_rate: 50kbps        # documented HD35P rate; 125k was silent on this unit
-    max_frames_per_loop: 200
-    mode: LISTENONLY        # NORMAL only after commands are proven
-</code></pre>
-<p>The frame set was captured passively with the handset attached. Payload bytes appear in the log only at
-VERBOSE level; DEBUG shows frame headers alone. The <code>max_frames_per_loop: 200</code> in the configuration
-above is required to keep up with the bus rate.</p>
-<h2>Repository contents</h2>
+<h3>Check the CAN wiring before troubleshooting software</h3>
+<p>Two checks are especially useful.</p>
+<p><strong>A. Check termination resistance</strong></p>
+<p>With power disconnected, measure resistance between CAN_H and CAN_L:</p>
 <table>
 <thead>
 <tr>
-<th>Path</th>
-<th>What it is</th>
+<th>Setup</th>
+<th style="text-align: right;">Expected resistance</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>esphome/common.yaml</code></td>
-<td>board, API/OTA, the whole CAN protocol and every entity — no network config</td>
+<td>Dehumidifier only</td>
+<td style="text-align: right;">120 Ω</td>
 </tr>
 <tr>
+<td>Dehumidifier + wired handset</td>
+<td style="text-align: right;">60 Ω</td>
+</tr>
+</tbody>
+</table>
+<p>The dehumidifier and handset each provide a 120 Ω termination. Together they measure about 60 Ω.</p>
+<p>The Olimex board has another 120 Ω resistor (<code>R15</code>) controlled by the <code>CAN_T1</code> solder jumper. It ships open. <strong>Leave it open</strong> for this connection, which is a listener attached in the middle of the bus.</p>
+<p>A reading near 40 Ω usually means that a third 120 Ω terminator has been added by mistake.</p>
+<p><strong>B. Check CAN_H and CAN_L polarity</strong></p>
+<p>Reversing CAN_H and CAN_L can produce a confusing failure: the dehumidifier and its handset may continue to communicate, and the resistance can still measure 60 Ω, but the ESP32 receives no frames.</p>
+<p>With the unit running, measure each signal against ground (<code>G</code>):</p>
+<ul>
+<li>When the bus is idle, both lines are around 2.5 V.</li>
+<li>During communication, CAN_H moves towards 3.5 V.</li>
+<li>During communication, CAN_L moves towards 1.5 V.</li>
+<li>The terminal marked <code>H</code> should read higher on average than the terminal marked <code>L</code>.</li>
+</ul>
+<p>If the ESP32 receives no frames despite a correct resistance reading, check the H/L polarity.</p>
+<h2>3. Choose Wi-Fi or Ethernet</h2>
+<p>The project provides two ESPHome configurations. Both use the same CAN protocol and Home Assistant entities; only the network connection differs.</p>
+<table>
+<thead>
+<tr>
+<th>Configuration</th>
+<th>ESPHome node name</th>
+<th>Use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
 <td><code>esphome/dehumidifier-hd35p-wifi.yaml</code></td>
-<td>WiFi build: includes <code>common.yaml</code>, for the first USB flash and anywhere there is no cable</td>
+<td><code>hd35p-can-wifi</code></td>
+<td>You need Wi-Fi or cannot run an Ethernet cable.</td>
 </tr>
 <tr>
 <td><code>esphome/dehumidifier-hd35p-ethernet.yaml</code></td>
-<td>Ethernet build: includes <code>common.yaml</code>, the more reliable transport</td>
-</tr>
-<tr>
-<td><code>esphome/secrets.example.yaml</code></td>
-<td>the values the configurations expect</td>
-</tr>
-<tr>
-<td><code>wiring.svg</code></td>
-<td>the diagram on this page, as a standalone file</td>
-</tr>
-<tr>
-<td><code>tools/parse_canbus_log.py</code></td>
-<td>turns an ESPHome CAN verbose log into a table of distinct payloads</td>
-</tr>
-<tr>
-<td><code>tools/record_entity_states.py</code></td>
-<td>records entity transitions through the API, with a t=0 baseline</td>
-</tr>
-<tr>
-<td><code>build.py</code></td>
-<td>regenerates this page and the README from the markdown source</td>
-</tr>
-<tr>
-<td><code>index.html</code></td>
-<td>this page</td>
-</tr>
-</tbody>
-</table>
-<p>The protocol code lives in one file and the two transports are thin wrappers, so a change to a decode or
-a command cannot diverge between WiFi and Ethernet. Neither wrapper defines both interfaces: ESP32 needs
-a <code>network:</code> priority list to run them together, and nothing here needs that.</p>
-<p>No keys, host addresses or captures are committed: <code>.gitignore</code> excludes <code>secrets.yaml</code>, <code>.esphome/</code>,
-firmware binaries and capture logs.</p>
-<h2>Flashing</h2>
-<p>Two builds share one protocol file. They differ only in the transport, so every command below is given
-for both — pick the one you are flashing.</p>
-<table>
-<thead>
-<tr>
-<th>Build</th>
-<th>Node name</th>
-<th>When</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>dehumidifier-hd35p-wifi.yaml</code></td>
-<td><code>hd35p-can-wifi</code></td>
-<td>first USB flash, and anywhere no cable reaches</td>
-</tr>
-<tr>
-<td><code>dehumidifier-hd35p-ethernet.yaml</code></td>
 <td><code>hd35p-can-eth</code></td>
-<td>the more reliable link, where a cable is practical</td>
+<td>You can connect Ethernet and prefer the more reliable connection.</td>
 </tr>
 </tbody>
 </table>
-<p>The ESP32 ROM bootloader listens on UART0 only, so the first image goes in over USB. The Olimex board
-carries a CH340 USB-serial bridge wired for auto-reset, so no BOOT/RST sequence and no soldering are
-needed. Every later change goes over the air.</p>
-<h3>1. Prepare the configuration</h3>
-<pre><code>git clone https://github.com/drivenbyentropy/alorair-hd35p-esp32-ha
+<p>The first firmware installation must be done over USB. After that, updates can be installed wirelessly over the network.</p>
+<h2>4. Install the firmware</h2>
+<h3>Step 1 — Get the project files</h3>
+<pre><code class="language-bash">git clone https://github.com/drivenbyentropy/alorair-hd35p-esp32-ha
 cd alorair-hd35p-esp32-ha
 cp esphome/secrets.example.yaml esphome/secrets.yaml
 </code></pre>
-<p>Fill in <code>secrets.yaml</code>: an API key from <code>openssl rand -base64 32</code> (ESPHome rejects the all-zeros key),
-plus the 2.4 GHz SSID and passphrase if you are using the WiFi build. The Ethernet build reads only the
-key.</p>
-<p>ESPHome 2026.10 or newer is required: <code>pip install esphome</code> in a virtualenv, or the ESPHome add-on in
-Home Assistant.</p>
-<h3>2. First flash over USB</h3>
-<p>Connect the board's USB port. The dehumidifier and the CAN wiring stay disconnected for this step, and
-USB power is sufficient.</p>
+<h3>Step 2 — Configure your secrets</h3>
+<p>Open <code>esphome/secrets.yaml</code>.</p>
+<p>Create an ESPHome API encryption key:</p>
+<pre><code class="language-bash">openssl rand -base64 32
+</code></pre>
+<p>Paste the generated key into the configuration. ESPHome does not accept an all-zero key.</p>
+<p>For the Wi-Fi build, enter the name (SSID) and password of the <strong>2.4 GHz Wi-Fi network</strong> that the ESP32 should join. The ESP32 does not support 5 GHz Wi-Fi.</p>
+<p>Open <code>esphome/secrets.yaml</code> and replace the example values under the Wi-Fi settings:</p>
+<pre><code class="language-yaml">wifi_ssid: &quot;Your_2.4GHz_WiFi_Name&quot;
+wifi_password: &quot;Your_WiFi_Password&quot;
+api_encryption_key: &quot;PASTE_THE_KEY_GENERATED_ABOVE&quot;
+</code></pre>
+<p>Use your actual Wi-Fi name and password, keeping the quotation marks. The name is case-sensitive. If your router uses one name for both 2.4 GHz and 5 GHz, that is normally fine as long as 2.4 GHz is enabled; the ESP32 will connect using 2.4 GHz. If your router has separate network names, enter the 2.4 GHz one.</p>
+<p>For the Ethernet build, Wi-Fi credentials are not used, so you only need to set <code>api_encryption_key</code>.</p>
+<p>Keep <code>secrets.yaml</code> private. It is excluded from the repository so that keys and network details are not committed.</p>
+<h3>Step 3 — Install ESPHome</h3>
+<p>Use ESPHome <strong>2026.10 or newer</strong>.</p>
+<p>You can install it in a Python virtual environment:</p>
+<pre><code class="language-bash">pip install esphome
+</code></pre>
+<p>Or use the ESPHome add-on in Home Assistant.</p>
+<h3>Step 4 — Connect the ESP32 over USB</h3>
+<p>Connect the Olimex board to your computer using USB.</p>
+<p>For this first flash:</p>
+<ul>
+<li>Power the Olimex board from USB.</li>
+<li>Do not connect the dehumidifier's CAN wiring yet.</li>
+<li>You do not need to press BOOT or RESET.</li>
+<li>You do not need to solder anything.</li>
+</ul>
+<p>The Olimex board has a CH340 USB-to-serial adapter with automatic reset.</p>
+<p>Find the serial port:</p>
 <table>
 <thead>
 <tr>
-<th>Host</th>
-<th>Port</th>
+<th>Operating system</th>
+<th>Typical port</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Linux</td>
-<td><code>/dev/ttyUSB0</code> — check with <code>dmesg</code> after plugging in</td>
+<td><code>/dev/ttyUSB0</code> (check <code>dmesg</code> after connecting the board)</td>
 </tr>
 <tr>
 <td>macOS</td>
@@ -417,299 +379,209 @@ USB power is sufficient.</p>
 </tr>
 </tbody>
 </table>
-<p>For WiFi:</p>
-<pre><code>esphome run esphome/dehumidifier-hd35p-wifi.yaml --device /dev/ttyUSB0
+<p>On Linux, if you get a permission error, add your user to the <code>dialout</code> group:</p>
+<pre><code class="language-bash">sudo usermod -aG dialout &quot;$USER&quot;
+</code></pre>
+<p>Log out and back in for the group change to take effect.</p>
+<h3>Step 5 — Flash the Wi-Fi or Ethernet build</h3>
+<p>Choose <strong>one</strong> command.</p>
+<p>For Wi-Fi:</p>
+<pre><code class="language-bash">esphome run esphome/dehumidifier-hd35p-wifi.yaml --device /dev/ttyUSB0
 </code></pre>
 <p>For Ethernet:</p>
-<pre><code>esphome run esphome/dehumidifier-hd35p-ethernet.yaml --device /dev/ttyUSB0
+<pre><code class="language-bash">esphome run esphome/dehumidifier-hd35p-ethernet.yaml --device /dev/ttyUSB0
 </code></pre>
-<p>Both compile the image, upload it over serial and then attach to the log. A healthy first boot ends with
-the network connection established and the API listening; <code>canbus</code> stays silent until the unit is wired
-and polling is enabled, which is expected. On the Ethernet build, plug the network cable in after the
-first boot and before expecting the device in Home Assistant.</p>
-<p>On Linux a permission error on the port means the user is not in <code>dialout</code>: add it
-(<code>sudo usermod -aG dialout $USER</code>, then log out and back in), or install a udev rule that gives the port
-mode <code>0660</code> with group <code>dialout</code>.</p>
-<h3>3. Over-the-air updates</h3>
-<p>Once the node is on the network, every later change goes over the air on port 3232 — no USB and no case
-opening. Same build you flashed:</p>
-<p>For WiFi:</p>
-<pre><code>esphome run esphome/dehumidifier-hd35p-wifi.yaml
+<p>Replace <code>/dev/ttyUSB0</code> with the serial port for your computer.</p>
+<p>ESPHome will compile the firmware, upload it over USB, and show the device log.</p>
+<p>A successful first boot should show that the network connects and the ESPHome API starts. The CAN bus will remain quiet because the dehumidifier is not connected yet. That is expected.</p>
+<p>For the Ethernet build, connect the network cable after the first boot.</p>
+<h3>Step 6 — Connect the CAN wiring</h3>
+<p>After the firmware has been installed, connect the RJ45 breakout to the dehumidifier and wire CAN_H, CAN_L, and ground to the Olimex board as described above.</p>
+<p>Check the wiring and termination before enabling control.</p>
+<h3>Step 7 — Add the device to Home Assistant</h3>
+<p>The ESPHome device should be discovered automatically.</p>
+<p>If it is not discovered:</p>
+<ol>
+<li>Open <strong>Settings → Devices &amp; Services</strong>.</li>
+<li>Select <strong>Add Integration</strong>.</li>
+<li>Search for <strong>ESPHome</strong>.</li>
+<li>Enter the ESPHome node name or its IP address.</li>
+<li>Enter the API encryption key from <code>esphome/secrets.yaml</code>.</li>
+</ol>
+<p>The same process applies to both Wi-Fi and Ethernet.</p>
+<blockquote>
+<p><strong>Entity naming tip:</strong> Choose the device name before adding it to Home Assistant. Renaming the ESPHome device later does not automatically rename existing Home Assistant entity IDs. Those IDs remain unchanged unless you rename them separately in Home Assistant.</p>
+</blockquote>
+<h2>5. Update the firmware over the network</h2>
+<p>After the first USB flash, you can update the ESP32 over the network. You do not need to reconnect USB.</p>
+<p>For Wi-Fi:</p>
+<pre><code class="language-bash">esphome run esphome/dehumidifier-hd35p-wifi.yaml
 esphome upload esphome/dehumidifier-hd35p-wifi.yaml --device &lt;host-or-address&gt;
 </code></pre>
 <p>For Ethernet:</p>
-<pre><code>esphome run esphome/dehumidifier-hd35p-ethernet.yaml
+<pre><code class="language-bash">esphome run esphome/dehumidifier-hd35p-ethernet.yaml
 esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-address&gt;
 </code></pre>
-<p>The ESPHome dashboard equivalent is <strong>Install → Wirelessly</strong>. OTA targets the node name, not the friendly
-name: <code>esphome.name</code> is the mDNS/OTA identity and the key a DHCP reservation matches, so keep it stable
-when the friendly name changes.</p>
-<p>The first OTA is also the point to confirm the node reboots without acting on the appliance: the
-<code>restore_mode: DISABLED</code> switches must leave the unit untouched, and every entity should populate from
-the first status frame the unit sends.</p>
-<h3>4. Switching build</h3>
-<p>Flashing the other build is the same <code>esphome run</code> with the other file, over OTA or USB. Two details
-change with it:</p>
+<p>You can also use the ESPHome dashboard: select the device, then <strong>Install → Wirelessly</strong>.</p>
+<p>OTA updates use the ESPHome node name (<code>esphome.name</code>), not the friendly name shown in the interface. Keep the node name stable if you use a DHCP reservation.</p>
+<p>After an update that adds new entities, reload the ESPHome integration in Home Assistant if the new entities do not appear.</p>
+<h3>Switching from Wi-Fi to Ethernet (or the other way around)</h3>
+<p>Flash the other YAML file, either over USB or while the existing build is still reachable over OTA.</p>
+<p>Keep in mind:</p>
 <ul>
-<li>the node name changes (<code>hd35p-can-wifi</code> ↔ <code>hd35p-can-eth</code>), and the node name is the OTA and mDNS
-  identity — flash the new build while the old one still answers, or fall back to USB;</li>
-<li>the Ethernet interface has a <strong>different MAC address</strong> from the WiFi interface, so the DHCP reservation
-  has to be made again for the wired interface.</li>
+<li>The node name changes between <code>hd35p-can-wifi</code> and <code>hd35p-can-eth</code>.</li>
+<li>The Wi-Fi and Ethernet interfaces have different MAC addresses. Create or update the DHCP reservation for the new interface.</li>
+<li>If you switch builds and the old node is no longer reachable, use USB to install the new one.</li>
 </ul>
-<p>The Ethernet PHY is a LAN8720: <code>mdc_pin: GPIO23</code>, <code>mdio_pin: GPIO18</code>, <code>clk: GPIO0</code> in <code>CLK_EXT_IN</code> mode,
-<code>phy_addr: 0</code>. Uncomment <code>power_pin: GPIO12</code> only if no link appears. Do not enable both <code>wifi:</code> and
-<code>ethernet:</code> in one build without a <code>network:</code> priority list — ESPHome requires it on ESP32, and only one
-interface can be primary.</p>
-<h3>5. Add it to Home Assistant</h3>
-<p>The node is discovered automatically once it is on the network; otherwise <strong>Settings → Devices &amp;
-Services → Add Integration → ESPHome</strong>, with the node name or address and the API key from
-<code>secrets.yaml</code>. This is the same for both builds.</p>
-<p>Entities added by a later firmware update do not appear until the integration is reloaded, and renaming
-the device does not rename existing entity IDs — those are sticky, so decide the naming before adoption
-or budget a UI rename pass.</p>
-<h2>Protocol</h2>
-<p>Everything is on standard ID <strong>0x123</strong>, DLC 8, ~22 frames/s. Two frame types share the ID and are
-distinguished by <strong>byte 0</strong>:</p>
+<p>The Ethernet interface uses a LAN8720 PHY:</p>
 <ul>
-<li><code>byte 0 == 0x01</code> → the <strong>handset's</strong> frame (poll or button). Bytes 3–4 are the <em>handset's own</em>
-  sensor readings and must not be decoded as unit state.</li>
-<li>anything else → the <strong>unit's status</strong> frame.</li>
+<li>MDC: GPIO23</li>
+<li>MDIO: GPIO18</li>
+<li>Clock: GPIO0 (<code>CLK_EXT_IN</code>)</li>
+<li>PHY address: <code>0</code></li>
 </ul>
-<h3>Status frame</h3>
-<table>
-<thead>
-<tr>
-<th>Byte</th>
-<th>Meaning</th>
-<th>Confidence</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>0</td>
-<td>unit internal RH %</td>
-<td>verified against display</td>
-</tr>
-<tr>
-<td>1</td>
-<td>setpoint % (35–90 on the bus; 34 = continuous)</td>
-<td>verified against display and against written commands</td>
-</tr>
-<tr>
-<td>2</td>
-<td>constant <code>0x32</code> (50) in every captured frame</td>
-<td>unexplained, never varies</td>
-</tr>
-<tr>
-<td>3</td>
-<td>room temperature °C</td>
-<td>verified against display</td>
-</tr>
-<tr>
-<td>4</td>
-<td>evaporator/coil temperature °C — 18–20 idle, 3–6 running</td>
-<td>good correlation</td>
-</tr>
-<tr>
-<td>5</td>
-<td>status bits, below</td>
-<td>every bit exercised deliberately</td>
-</tr>
-<tr>
-<td>6</td>
-<td>bit <code>0x10</code> = <strong>pump drain mode</strong>; <code>0x04</code> = <strong>compressor running</strong></td>
-<td>both verified against the panel and the machine</td>
-</tr>
-<tr>
-<td>7</td>
-<td>bit <code>0x20</code> = <strong>startup/ready</strong>, clear ~2.9 s after a cold start</td>
-<td>mains power cycle</td>
-</tr>
-</tbody>
-</table>
-<p>Byte 5 bits: <code>0x01</code> demand · <code>0x02</code> satisfied/idle while powered · <code>0x08</code> continuous ·
-<code>0x10</code> pump running · <code>0x20</code> compressor stop/protection condition · <code>0x40</code> sensor source = handset ·
-<code>0x80</code> <strong>abnormal state</strong> (see <a href="#what-fault-means"><code>Fault</code></a>).</p>
-<p><strong>Power is derived, not reported:</strong> <code>on = (byte5 &amp; 0x03) != 0</code>. Both off states (<code>0x00</code> settled,
-<code>0x20</code> just after stopping) have neither bit; every on state (<code>0x01</code>, <code>0x21</code>, <code>0x22</code>) has one.</p>
-<p><strong><code>0x20</code> is not an instantaneous state.</strong> It sets at power-off and clears ~23 s <em>after</em> power-on, and
-it also appears when the humidistat is satisfied with the unit still on. It is neither a fan bit nor a
-cooldown timer. For "is the compressor actually running", use <strong>byte 6 bit <code>0x04</code></strong>: it exposes a
-3.1 s window in which the unit reported demand but the compressor had not started, which
-<code>Dehumidifying</code> alone cannot show.</p>
-<p><strong>The fan is not reported.</strong> Measured: 60 s after demand cleared the fan stopped audibly and <em>no byte
-changed</em>, including bytes 6 and 7. <code>Fan</code> is therefore <strong>derived</strong>: <code>demand OR (now &lt; last demand clear
-+ 60 s)</code>. Re-time the constant if the unit's run-on differs.</p>
-<h2>Entities (23 in the current build)</h2>
-<p>Sensors: <code>Humidity</code>, <code>Temperature</code>, <code>Coil temperature</code>, <code>Remote humidity</code>, <code>Remote temperature</code>,
-<code>Fed humidity</code> (the value being presented to the unit), <code>Drain mode</code> (<code>Pump</code> / <code>Gravity</code>), plus
-diagnostics <code>Status byte</code>, <code>Byte 6 compressor</code>, <code>Byte 7 ready</code>, <code>Last remote command</code>.</p>
-<p>Binary sensors: <code>Dehumidifying</code>, <code>Compressor</code>, <code>Pump</code>, <code>Fan</code>, <code>Fault</code> (see below), plus
-diagnostic <code>Unit ready</code>.</p>
-<p>Controls:</p>
+<p>Only uncomment <code>power_pin: GPIO12</code> if the Ethernet PHY does not establish a link.</p>
+<p>Do not enable Wi-Fi and Ethernet together in one build unless you also configure ESPHome's <code>network:</code> priority list. ESP32 requires a priority list when both interfaces are enabled.</p>
+<h2>6. What appears in Home Assistant?</h2>
+<p>The current build provides <strong>23 entities</strong>.</p>
+<h3>Sensors</h3>
+<ul>
+<li><code>Humidity</code> — humidity measured inside the dehumidifier.</li>
+<li><code>Temperature</code> — temperature measured inside the dehumidifier.</li>
+<li><code>Coil temperature</code> — evaporator/coil temperature.</li>
+<li><code>Remote humidity</code> and <code>Remote temperature</code> — readings supplied by the wired remote.</li>
+<li><code>Fed humidity</code> — the humidity value currently being sent to the unit.</li>
+<li><code>Drain mode</code> — <code>Pump</code> or <code>Gravity</code>.</li>
+<li>Diagnostics: <code>Status byte</code>, <code>Byte 6 compressor</code>, <code>Byte 7 ready</code>, and <code>Last remote command</code>.</li>
+</ul>
+<h3>Binary sensors</h3>
+<ul>
+<li><code>Dehumidifying</code></li>
+<li><code>Compressor</code></li>
+<li><code>Pump</code></li>
+<li><code>Fan</code></li>
+<li><code>Fault</code></li>
+<li><code>Unit ready</code> (diagnostic)</li>
+</ul>
+<h3>Controls</h3>
 <table>
 <thead>
 <tr>
 <th>Entity</th>
-<th>Type</th>
-<th>Frame</th>
-<th>Verified</th>
+<th>Home Assistant type</th>
+<th>What it does</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>Setpoint</code></td>
-<td><code>number</code> 35–90, <code>optimistic: false</code></td>
-<td><code>01 05 &lt;v&gt; &lt;RH&gt; &lt;°C&gt; 00 00 00</code></td>
-<td>on and off, 0.1 s, maximum 90 confirmed on the handset</td>
+<td>Number</td>
+<td>Sets the relative-humidity target from 35% to 90%.</td>
 </tr>
 <tr>
 <td><code>Power</code></td>
-<td><code>switch</code></td>
-<td><code>01 01 01</code> / <code>01 01 00</code></td>
-<td>both directions, audible click</td>
+<td>Switch</td>
+<td>Turns the dehumidifier on or off.</td>
 </tr>
 <tr>
 <td><code>Continuous mode</code></td>
-<td><code>switch</code></td>
-<td><code>01 05 22</code> on / a valid setpoint off</td>
-<td><code>0x09</code> ↔ <code>0x22</code>, prior setpoint restored</td>
+<td>Switch</td>
+<td>Enables or disables continuous operation.</td>
 </tr>
 <tr>
 <td><code>Remote sensor</code></td>
-<td><code>switch</code></td>
-<td><code>01 04 01</code> handset / <code>01 04 00</code> internal</td>
-<td>resolved behaviourally</td>
+<td>Switch</td>
+<td>Tells the unit to regulate using the remote sensor instead of its internal sensor.</td>
 </tr>
 <tr>
 <td><code>Run drain pump</code></td>
-<td><code>button</code></td>
-<td><code>01 02 01</code></td>
-<td>ran 27.6 s, stopped by itself</td>
+<td>Button</td>
+<td>Runs the drain pump for a short, self-limited cycle.</td>
 </tr>
 <tr>
 <td><code>Remote emulation</code></td>
-<td><code>switch</code></td>
-<td>(local mode, polls instead of the handset)</td>
-<td>see below</td>
+<td>Switch</td>
+<td>Makes the ESP32 act like the wired remote and send sensor readings.</td>
 </tr>
 </tbody>
 </table>
-<p>Three constraints matter more than the frame contents:</p>
-<ul>
-<li><strong><code>optimistic: false</code> on every entity, and <code>restore_mode: DISABLED</code> on every switch.</strong> Otherwise the
-  node commands the appliance at boot, before it knows the machine's state, and entities misreport
-  rejected commands.</li>
-<li><strong>Bytes 3–4 of a command frame are the handset's own sensor readings.</strong> They must carry plausible
-  current values rather than zeros; a zeroed frame is read as a 0 % remote sensor when the source is
-  set to the handset.</li>
-<li><strong>Continuous is not a command, it is setpoint 34</strong>, below the 35 floor. Exiting it means writing a
-  <em>valid</em> setpoint back, so the last real setpoint must be remembered and 34 must never be written
-  back as one.</li>
-</ul>
-<p><strong>Sensor source is resolved by behaviour, not by comparing reported values:</strong> the unit reports its own
-RH in byte 0 whichever source is active. Placing the setpoint <em>between</em> the two readings settles it —
-setpoint 54 with unit 59 % and handset 49 %: <code>0x40</code> set → satisfied (regulating from the handset),
-<code>0x40</code> clear → dehumidifying (regulating from the unit's own sensor). This matches the manual, where
-the handset display shows a different symbol in remote-sensor mode. The handset sits on 25 ft of
-cable, so this is the mechanism for regulating on the far end of the crawlspace.</p>
-<h2>Drain system: readable, panel-switched</h2>
-<p>The unit stores which drain system is in use and reports it as <strong>byte 6 bit <code>0x10</code></strong>:</p>
+<h2>7. Important operating details</h2>
+<h3>The setpoint range is different from the manual</h3>
+<p>The manual lists a humidistat range of 25–80% in 5% steps.</p>
+<p>On the tested unit, the CAN interface accepts 35–90% in 1% steps. A value of <code>34</code> means continuous mode.</p>
+<p>These values were measured on the tested machine; do not assume every production revision behaves the same way.</p>
+<h3>Drain mode can only be changed on the appliance</h3>
+<p>The unit reports whether it is configured for pump or gravity drainage:</p>
 <table>
 <thead>
 <tr>
-<th>byte 6</th>
-<th>Drain system</th>
-<th>Panel <code>PUMP</code> LED</th>
+<th>CAN status</th>
+<th>Meaning</th>
+<th>Front-panel PUMP light</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>0x10</code></td>
-<td>pump drain (integral pump lifts condensate)</td>
-<td>on</td>
+<td>Byte 6 bit <code>0x10</code> set</td>
+<td>Pump drainage</td>
+<td>On</td>
 </tr>
 <tr>
-<td><code>0x00</code></td>
-<td>gravity drain (condensate falls to the drain port)</td>
-<td>off</td>
-</tr>
-<tr>
-<td><code>+0x04</code></td>
-<td>compressor running, added to either</td>
-<td>—</td>
+<td>Byte 6 bit <code>0x10</code> clear</td>
+<td>Gravity drainage</td>
+<td>Off</td>
 </tr>
 </tbody>
 </table>
-<p>The setting survives a mains power cycle and is exposed as the <strong><code>Drain mode</code></strong> text sensor
-(<code>Pump</code> / <code>Gravity</code>).</p>
-<p><strong>It cannot be set from the bus.</strong> The manual's "hold the Drain button for 3 seconds" is a
-panel-only function: the handset has no equivalent (a 5 s hold emits one frame byte-for-byte
-identical to a tap), and no frame in the command space changes it — <code>01 02 00/02/03/04</code> and
-<code>01 03 00/01</code> all leave it untouched. Set it once on the panel and leave it; for a crawlspace
-that is pump.</p>
-<h2>GPP mode: a second setpoint the bus cannot see</h2>
-<p>Pressing <strong>GPP</strong> on the panel switches the unit to an <strong>absolute-humidity</strong> setpoint in grains per
-pound (20–200) instead of the relative-humidity setpoint. These are two separate setpoints, and
-only one of them is on the wire:</p>
+<p>The setting survives a power cycle.</p>
+<p>However, the CAN interface cannot change this setting. You must use the dehumidifier's front panel. The manual says to hold the Drain button for three seconds. Set the mode on the appliance itself; for a crawlspace installation using the built-in pump, select pump mode.</p>
+<h3>Beware of GPP mode</h3>
+<p><strong>GPP mode is an important limitation of this integration.</strong></p>
+<p>Pressing GPP on the appliance switches it from relative humidity (RH) control to an absolute-humidity target measured in grains per pound (gr/lb).</p>
+<p>The two modes use separate setpoints:</p>
 <table>
 <thead>
 <tr>
 <th></th>
-<th>RH setpoint</th>
-<th>GPP setpoint</th>
+<th>RH mode</th>
+<th>GPP mode</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Range</td>
-<td>35–90 (34 = continuous)</td>
+<td>Setpoint range on tested unit</td>
+<td>35–90% (34 = continuous)</td>
 <td>20–200 gr/lb</td>
 </tr>
 <tr>
-<td>Reported on CAN</td>
-<td>byte 1</td>
-<td><strong>no</strong></td>
+<td>Visible over CAN</td>
+<td>Yes</td>
+<td>No</td>
 </tr>
 <tr>
-<td>Settable on CAN (<code>01 05</code>)</td>
-<td>yes</td>
-<td><strong>no</strong></td>
+<td>Adjustable over CAN</td>
+<td>Yes</td>
+<td>No</td>
 </tr>
 <tr>
-<td>Governs when</td>
-<td>RH mode</td>
-<td>GPP mode</td>
+<td>Setpoint used by the appliance</td>
+<td>RH target</td>
+<td>GPP target</td>
 </tr>
 </tbody>
 </table>
-<p>What follows from that, all measured:</p>
+<p>When GPP mode is active, the unit ignores the RH setpoint sent over CAN. Home Assistant cannot read or change the GPP target.</p>
+<p>This can be misleading: Home Assistant may show that the RH target has been reached while the compressor continues running because the appliance is actually following its hidden GPP target.</p>
+<p>A power cycle does <strong>not</strong> exit GPP mode. Press GPP on the appliance's front panel to return to RH mode.</p>
+<h3>Use the <code>Fault</code> sensor and create an alert</h3>
+<p>The <code>Fault</code> binary sensor monitors status byte 5, bit <code>0x80</code>.</p>
+<p>On the tested unit:</p>
 <ul>
-<li><strong>In GPP mode the unit ignores byte 1.</strong> It regulates on the GPP setpoint, which Home Assistant
-  cannot see. Observed with setpoint 90 on the wire and 55 % RH on the sensor: the compressor ran
-  continuously. Any automation reading <code>Setpoint</code> and <code>Humidity</code> would conclude "satisfied" while
-  the machine dried flat out.</li>
-<li><strong>The bus command is RH-only.</strong> <code>01 05 96</code> (150 — valid only on the GPP scale) is rejected in
-  GPP mode, so the GPP setpoint can only be read and set on the panel.</li>
-<li><strong>A power cycle does not clear it.</strong> After off/on the unit was still in GPP mode and still
-  demanding 90 s later. Only a GPP press on the panel returns it to RH regulation.</li>
+<li><code>Fault</code> on means the appliance is regulating outside the RH setpoint it reports. This was observed when GPP mode was active.</li>
+<li><code>Fault</code> off means normal RH regulation was observed.</li>
 </ul>
-<p>The GPP setpoint on the tested unit was <strong>50 gr/lb — about 49 % RH at 20 °C</strong>, so one accidental
-press quietly commits the machine to drying well below any sensible RH target, with no visible
-symptom in Home Assistant.</p>
-<h3>What <code>Fault</code> means</h3>
-<p><code>Fault</code> is status byte 5 bit <code>0x80</code>, and it exists to catch exactly the situation above:</p>
-<ul>
-<li><strong>Set</strong> — the unit is in an abnormal state: it is regulating outside the RH setpoint it reports.
-  In practice that means GPP mode, and the machine may be running continuously while <code>Setpoint</code>
-  and <code>Humidity</code> both look satisfied.</li>
-<li><strong>Clear</strong> — normal operation; the RH setpoint is what governs.</li>
-</ul>
-<p>It is named for the behaviour rather than a guessed cause, because the vendor documents nothing
-about this bit. What is certain is the correlation: it set when GPP mode engaged and cleared when
-the mode was exited, on every trial, and it also latched through a power-off.</p>
-<p>Because GPP mode cannot be read, set or cleared over CAN, <strong>an alert on <code>Fault</code> is the only
-warning available</strong> — treat it as required, not optional, for a unit you do not look at daily:</p>
+<p>The exact meaning of this undocumented status bit is not confirmed by the manufacturer. Its repeated correlation with GPP mode makes it a useful warning, but do not treat it as a complete diagnostic system.</p>
+<p>Create a Home Assistant alert so you know if the unit enters this state:</p>
 <pre><code class="language-yaml">alias: Dehumidifier - abnormal state
 trigger:
   - platform: state
@@ -721,11 +593,11 @@ action:
     data:
       title: Dehumidifier in abnormal state
       message: &gt;-
-        Unit is regulating outside its RH setpoint (status bit 0x80). Most likely
-        the panel is in GPP mode - press GPP once on the unit.
+        The unit may be regulating outside its RH setpoint.
+        Check whether GPP mode is active and, if so, press GPP
+        once on the dehumidifier.
 </code></pre>
-<p>Pair it with a cause-agnostic runtime guard, which catches this and anything else that leaves the
-compressor running unattended:</p>
+<p>Also consider an alert if the compressor runs continuously for too long:</p>
 <pre><code class="language-yaml">alias: Dehumidifier - running too long
 trigger:
   - platform: state
@@ -736,184 +608,70 @@ action:
   - service: persistent_notification.create
     data:
       title: Dehumidifier running 1 h non-stop
-      message: Check humidity, setpoint and the panel.
+      message: Check humidity, setpoint and the front panel.
 </code></pre>
-<h2>Command reliability</h2>
-<p>A single frame is <strong>accepted ~38 % of the time</strong>. The unit reads the bus during part of its own cycle
-only, so a lone frame has to land in the correct slot. Measured over a 96-command grid plus a
-100-command sweep (unit off 22.5 f/s vs running 22.7 f/s, so there is no idle-sleep effect):</p>
+<p>The second alert is a general runtime safeguard. Adjust the one-hour threshold to suit your installation.</p>
+<h2>8. Using Home Assistant humidity sensors instead of the wired remote</h2>
+<p>You can make the ESP32 act as the wired remote. This lets the dehumidifier regulate based on a humidity sensor in Home Assistant rather than its own inlet sensor.</p>
+<p>For example, you could use:</p>
+<ul>
+<li>One sensor at the dampest point in the crawlspace.</li>
+<li>An average of several crawlspace sensors.</li>
+<li>A template sensor that applies offsets, weighting, minimum values, or other logic.</li>
+</ul>
+<p>The ESP32 only needs a numeric humidity value from Home Assistant. It does not care how that value was calculated.</p>
+<h3>How it works</h3>
+<p>There are three parts:</p>
 <table>
 <thead>
 <tr>
-<th>repeats @120 ms</th>
-<th>miss</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1</td>
-<td>~62 %</td>
-</tr>
-<tr>
-<td>2</td>
-<td>40 %</td>
-</tr>
-<tr>
-<td>3</td>
-<td>20 %</td>
-</tr>
-<tr>
-<td>4</td>
-<td>15 %</td>
-</tr>
-<tr>
-<td>5</td>
-<td>10 %</td>
-</tr>
-<tr>
-<td>6</td>
-<td>5.7 %</td>
-</tr>
-</tbody>
-</table>
-<p><code>(1−p)^n</code> with p ≈ 0.38 fits every point. A command that needs pressing twice is therefore the
-expected result, not a fault — and a clean 0/20 at six repeats still implies ~6 % miss.</p>
-<p>The firmware uses <strong>verify-and-retry</strong> rather than a larger blind burst: 6 identical frames at 120 ms
-(spacing must exceed one bus cycle or the repeats collapse into one attempt), then a 1.2 s wait, then
-a re-send only if the unit's <em>returned</em> state does not match. Normal case 0.66 s; two attempts ~0.3 %
-miss, three ~0.02 %. Matching that with a fixed burst needs ~14 frames and 1.5 s on every command. One
-script, <code>tx_burst</code>, writes to the bus; one script, <code>tx_apply</code>, owns the retry policy. Measured: 20/20
-commands ended in the requested state, with the retry firing on 2 of 20.</p>
-<p>Frames are <strong>absolute, never toggles</strong>: <code>01 01 01</code> = on, <code>01 01 00</code> = off. A toggle drifts out of sync
-the first time a command is lost or the handset is used. The negative test passes as well: an
-out-of-range setpoint (<code>01 05 C8 …</code>) leaves the unit's state untouched, so commands are validated.</p>
-<h2>Remote emulation: regulate on a Home Assistant reading</h2>
-<p>The unit's own humidity sensor sits at its inlet. The handset carries a second sensor, and when the
-sensor source is set to the handset, <em>that</em> is the reading the humidistat obeys. The node can take
-the handset's place — sending the poll frames and putting a number of your choosing into them — so
-the unit regulates on a humidity value that comes from Home Assistant instead of from the unit's own
-inlet.</p>
-<p>That value does <strong>not</strong> have to be an average. It is whatever numeric humidity entity you point the
-node at: a single sensor placed where you actually want to control (the damp corner, the far end,
-next to the wood you care about), an average across several, a minimum, or any expression you can
-write as a template. Averaging is a common choice, not part of the mechanism.</p>
-<p>This works only because the bus is strictly request/response: <strong>all 426 status frames measured
-arrived 0.1 ms after a poll</strong>. The unit never transmits unprompted, so with no poller it is
-completely silent — which is why removing the handset is a firmware job, not just unplugging a
-cable.</p>
-<p>Three layers, each replaceable on its own:</p>
-<table>
-<thead>
-<tr>
-<th>Layer</th>
+<th>Part</th>
 <th>Where</th>
-<th>Role</th>
+<th>What it does</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Source value</strong></td>
+<td>Humidity source</td>
 <td>Home Assistant</td>
-<td>the humidity entity you point the node at — one sensor, an average, or a template. <code>sensor.crawlspace_humidity_average</code> by default</td>
+<td>Provides the humidity value to use.</td>
 </tr>
 <tr>
-<td><strong>Import</strong></td>
+<td>Sensor import</td>
 <td>ESP32</td>
-<td><code>platform: homeassistant</code> reads those two entities, with a 120 s freshness window</td>
+<td>Reads the selected Home Assistant sensor.</td>
 </tr>
 <tr>
-<td><strong>Poll emitter</strong></td>
-<td>ESP32 → unit</td>
-<td><code>01 00 00 &lt;RH&gt; &lt;°C&gt; 00 00 00</code> every 60 ms (~17/s); bytes 3–4 <em>are</em> the "remote's" readings</td>
+<td>Remote emulation</td>
+<td>ESP32 → dehumidifier</td>
+<td>Sends the humidity and temperature values as if they came from the wired remote.</td>
 </tr>
 </tbody>
 </table>
-<p>Measured with the handset unplugged: 16.2 frames/s returned, 97 % reply rate, 0 bus errors.</p>
-<h3>Where the number comes from</h3>
-<p>Three shapes, all identical as far as the firmware is concerned — it only ever asks Home Assistant
-for a number:</p>
-<table>
-<thead>
-<tr>
-<th>Approach</th>
-<th>Use when</th>
-<th>How</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>A single sensor</strong></td>
-<td>one location is the one that matters — hold <em>that</em> spot at target</td>
-<td>point the import at an existing entity; no template needed</td>
-</tr>
-<tr>
-<td><strong>An average</strong></td>
-<td>the space varies and you want a representative reading</td>
-<td>a <code>min_max</code> helper ("Mean"), or the package below</td>
-</tr>
-<tr>
-<td><strong>Anything else</strong></td>
-<td>weighted values, offset-corrected sensors, a minimum, a clamped or rate-limited value</td>
-<td>a template sensor; the node cannot tell the difference</td>
-</tr>
-</tbody>
-</table>
-<p>The firmware default is <code>sensor.crawlspace_humidity_average</code> plus <code>..._temperature_average</code>. To
-regulate on a single sensor, or on any entity with a different name, change one line and reflash —
-no other logic is involved:</p>
+<p>The default configuration expects these Home Assistant entities:</p>
+<ul>
+<li><code>sensor.crawlspace_humidity_average</code></li>
+<li><code>sensor.crawlspace_temperature_average</code></li>
+</ul>
+<p>The ESP32 imports values that are no more than 120 seconds old. It sends remote poll frames approximately every 60 ms.</p>
+<p>The dehumidifier responds to the remote's poll. It does not transmit status frames on its own, which is why the ESP32 must generate the polls.</p>
+<p>In the captures, all 426 status frames arrived about 0.1 ms after a poll. With the ESP32 polling every
+60 ms, the unit answered 16.2 frames per second — a 97% reply rate, with no bus errors.</p>
+<h3>Option A — Use one existing humidity sensor</h3>
+<p>If you want to use one sensor, you do not need to create an average.</p>
+<p>In <code>esphome/common.yaml</code>, find the Home Assistant humidity import and change its <code>entity_id</code>:</p>
 <pre><code class="language-yaml">- platform: homeassistant
   id: ha_rh
-  entity_id: sensor.your_entity_here   # any numeric humidity entity
+  entity_id: sensor.your_humidity_sensor
   internal: true
 </code></pre>
-<h3>The two switches do different jobs</h3>
-<p>Both are needed, and they live in different places:</p>
-<table>
-<thead>
-<tr>
-<th></th>
-<th><code>Remote emulation</code></th>
-<th><code>Remote sensor</code></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Lives on</td>
-<td>the ESP32 node (a local mode)</td>
-<td>the unit (a device setting; frame <code>01 04 01</code> / <code>01 04 00</code>)</td>
-</tr>
-<tr>
-<td>Means</td>
-<td><em>"I am the handset"</em> — poll and carry the fed readings</td>
-<td><em>"regulate on the remote's reading, not your internal sensor"</em></td>
-</tr>
-<tr>
-<td>Evidence</td>
-<td>frames returning ~16/s</td>
-<td>status byte bit <strong><code>0x40</code></strong> set</td>
-</tr>
-<tr>
-<td>Requires</td>
-<td>handset <strong>physically unplugged</strong></td>
-<td>a remote to exist — emulation, or the real handset</td>
-</tr>
-</tbody>
-</table>
-<p>Neither alone does anything useful:</p>
-<ul>
-<li><strong>Emulation on, source off</strong> — the unit hears your number every 60 ms and ignores it, regulating
-  on its own sensor. It looks connected and does nothing.</li>
-<li><strong>Source on, no remote</strong> — the unit is told to trust a sensor that is not transmitting. Do not
-  leave it in that state.</li>
-</ul>
-<h3>Configure (Home Assistant)</h3>
-<p><strong>If one sensor is enough, there is nothing to build.</strong> Put its entity ID in the <code>entity_id:</code> line
-above and reflash. For several fixed sensors, a <code>min_max</code> helper set to "Mean" is the point-and-click
-equivalent — though its member list can only be edited in the UI.</p>
-<p><strong>To change the members without touching YAML,</strong> use the package:
-<a href="ha/crawlspace-average.yaml"><code>ha/crawlspace-average.yaml</code></a>. Membership is kept in an <code>input_text</code>
-helper, so it is <em>data</em> — change it from a dashboard, a script, an automation or a service call, with
-no ESP32 involvement:</p>
+<p>Replace <code>sensor.your_humidity_sensor</code> with the entity ID of your numeric humidity sensor, then reflash the ESP32.</p>
+<h3>Option B — Average several sensors</h3>
+<p>For a simple average, you can create a Home Assistant <code>min_max</code> helper and select the <strong>Mean</strong> option.</p>
+<p>For more flexible sensor membership, use the package included in this repository:</p>
+<p><a href="ha/crawlspace-average.yaml"><code>ha/crawlspace-average.yaml</code></a></p>
+<p>This package stores the list of humidity sensors in an <code>input_text</code> helper. You can change the list from a dashboard, script, automation, or service call without reflashing the ESP32.</p>
+<p>The example configuration is:</p>
 <pre><code class="language-yaml">input_text:
   crawlspace_humidity_members:
     name: Crawlspace humidity members
@@ -922,8 +680,8 @@ no ESP32 involvement:</p>
 
 template:
   - sensor:
-      - name: &quot;Crawlspace humidity average&quot;      # -&gt; sensor.crawlspace_humidity_average
-        unique_id: crawlspace_humidity_average   # this is what the node imports
+      - name: &quot;Crawlspace humidity average&quot;
+        unique_id: crawlspace_humidity_average
         unit_of_measurement: &quot;%&quot;
         device_class: humidity
         state_class: measurement
@@ -938,114 +696,412 @@ template:
           {% endfor %}
           {{ (ns.total / ns.n) | round(0) | int if ns.n &gt; 0 else 'unavailable' }}
 </code></pre>
-<p>Change members at any time:</p>
+<p>To change the sensor list, call:</p>
 <pre><code class="language-yaml">service: input_text.set_value
-target: {entity_id: input_text.crawlspace_humidity_members}
-data: {value: &quot;sensor.bay_a_humidity, sensor.new_sensor&quot;}
+target:
+  entity_id: input_text.crawlspace_humidity_members
+data:
+  value: &quot;sensor.bay_a_humidity, sensor.new_sensor&quot;
 </code></pre>
-<p><strong>With the package, the resulting entity ID must be exactly <code>sensor.crawlspace_humidity_average</code></strong>
-(and <code>..._temperature_average</code>). Home Assistant derives it from the name; if that name is already taken
-it appends <code>_2</code>, the node never sees the value, and everything silently stays on the fallback. This
-is the single most likely way to get the feature wrong.</p>
-<p>The firmware side needs nothing beyond the two imports already in <code>common.yaml</code>:</p>
+<p><strong>Important: the entity IDs must match exactly.</strong></p>
+<p>The ESP32 expects:</p>
+<ul>
+<li><code>sensor.crawlspace_humidity_average</code></li>
+<li><code>sensor.crawlspace_temperature_average</code></li>
+</ul>
+<p>Home Assistant creates entity IDs from the sensor names. If an ID is already in use, Home Assistant may add <code>_2</code> to the new entity. The ESP32 will not automatically find that renamed entity. Check the actual entity IDs in Home Assistant before enabling remote emulation.</p>
+<p>The firmware imports should point to the expected IDs:</p>
 <pre><code class="language-yaml">- platform: homeassistant
   id: ha_rh
   entity_id: sensor.crawlspace_humidity_average
   internal: true
 </code></pre>
-<h3>Activate</h3>
-<ol>
-<li>Create the average in Home Assistant and confirm the entity ID is exact and numeric.</li>
-<li><strong>Unplug the handset</strong> from the breakout.</li>
-<li>Turn <strong><code>Remote emulation</code> on</strong>. <code>Fed humidity</code> should now show your average instead of the unit's
-   own reading.</li>
-<li>Turn the <strong>unit on</strong> — the humidistat only acts when powered.</li>
-<li>Turn <strong><code>Remote sensor</code> on</strong> and confirm status byte bit <code>0x40</code> is set.</li>
-<li>Confirm <strong><code>Fault</code> is clear</strong> — GPP mode overrides the RH target entirely and would defeat all of
-   the above.</li>
-</ol>
-<p>Reversal is two steps: turn <code>Remote emulation</code> off, replug the handset.</p>
-<h3>Verify</h3>
-<p>Not by comparing numbers. The unit keeps reporting <strong>its own</strong> humidity in byte 0 whichever source
-is active, so <code>Humidity</code> and <code>Fed humidity</code> agreeing proves nothing. Put the <strong>setpoint between the
-two readings</strong> instead:</p>
+<h3>The two switches you must understand</h3>
+<p><code>Remote emulation</code> and <code>Remote sensor</code> do different jobs. <strong>Both must be enabled for Home Assistant humidity control.</strong></p>
 <table>
 <thead>
 <tr>
 <th></th>
-<th>average</th>
-<th>unit's own sensor</th>
-<th>setpoint</th>
-<th>expected</th>
+<th>Remote emulation</th>
+<th>Remote sensor</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>regulating on the average</td>
-<td>50 %</td>
-<td>60 %</td>
-<td><strong>55 %</strong></td>
-<td>satisfied, compressor off</td>
+<td>Where it acts</td>
+<td>ESP32</td>
+<td>Dehumidifier</td>
 </tr>
 <tr>
-<td>regulating on its internal sensor</td>
-<td>50 %</td>
-<td>60 %</td>
-<td><strong>55 %</strong></td>
-<td>demand, compressor running</td>
+<td>Meaning</td>
+<td>ESP32 pretends to be the wired remote and sends readings.</td>
+<td>Dehumidifier uses the remote's readings instead of its internal sensor.</td>
+</tr>
+<tr>
+<td>How to verify</td>
+<td>Remote poll frames are being sent and <code>Fed humidity</code> updates.</td>
+<td>Status byte bit <code>0x40</code> is set.</td>
 </tr>
 </tbody>
 </table>
-<p>That is how the source was originally resolved (setpoint 54, unit 59 %, handset 49 % → <code>0x40</code> set
-meant satisfied).</p>
-<h3>Failure modes</h3>
+<p>The switches are not interchangeable:</p>
 <ul>
-<li><strong>Never run two pollers.</strong> Emulation on requires the handset out; turn emulation off <em>before</em>
-  replugging it. Two pollers on one bus produces flapping readings and command contention — at
-  50 kbit/s the bus load is only ~17 %, so this is a confusion, not damage.</li>
-<li><strong>A dead feed degrades safely.</strong> Fallback order: fresh HA value (&lt;120 s, in range) → the unit's
-  own reading → 50 % / 20 °C. An empty or invalid member list makes the template <code>unavailable</code>,
-  which the firmware treats as stale, so an HA outage behaves like the internal sensor rather than
-  feeding the unit a wrong number.</li>
-<li><strong>With emulation off and the handset out, the bus is silent.</strong> Every entity freezes, and
-  verify-and-retry cannot confirm commands. After a reboot the entities publish <code>nan</code>, which Home
-  Assistant renders as <em>Unknown</em> — visually identical to a broken cable.</li>
+<li><strong>Emulation on, Remote sensor off:</strong> The ESP32 sends readings, but the dehumidifier ignores them and uses its internal sensor.</li>
+<li><strong>Emulation off, Remote sensor on:</strong> The dehumidifier expects remote readings, but nothing is sending them. Do not leave the unit in this state.</li>
 </ul>
-<h2>Additional findings</h2>
+<h3>Activate Home Assistant humidity control</h3>
+<p>Follow these steps in order:</p>
+<ol>
+<li>Create your Home Assistant humidity source. Confirm that it has the exact expected entity ID and reports a valid number.</li>
+<li>Unplug the physical wired handset from the RJ45 breakout. Do not run the handset and ESP32 poller together.</li>
+<li>Turn on <code>Remote emulation</code> in Home Assistant.</li>
+<li>Check that <code>Fed humidity</code> shows the value from Home Assistant.</li>
+<li>Turn on the dehumidifier.</li>
+<li>Turn on <code>Remote sensor</code>.</li>
+<li>Confirm that status byte bit <code>0x40</code> is set.</li>
+<li>Confirm that <code>Fault</code> is off. GPP mode overrides the RH target and would defeat this setup.</li>
+</ol>
+<p>To return to the physical handset: turn off <code>Remote emulation</code> first, then reconnect the handset.</p>
+<h3>Verify which humidity sensor the dehumidifier is using</h3>
+<p>Do not verify this by comparing <code>Humidity</code> with <code>Fed humidity</code>.</p>
+<p><code>Humidity</code> always reports the dehumidifier's own internal sensor, even when it is regulating based on the remote sensor. Matching values do not prove which sensor is controlling the unit.</p>
+<p>Instead, temporarily set the target between the two readings.</p>
+<p>Example:</p>
+<table>
+<thead>
+<tr>
+<th>Reading</th>
+<th style="text-align: right;">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Home Assistant humidity source</td>
+<td style="text-align: right;">50%</td>
+</tr>
+<tr>
+<td>Dehumidifier internal humidity</td>
+<td style="text-align: right;">60%</td>
+</tr>
+<tr>
+<td>Setpoint</td>
+<td style="text-align: right;">55%</td>
+</tr>
+</tbody>
+</table>
+<p>Expected result:</p>
 <ul>
-<li>Setpoints <strong>are</strong> accepted while the unit is off. An earlier record claimed otherwise; that
-  conclusion rested on a single frame sent before the 62 % single-frame miss rate was known. A
-  negative result must be repeated enough times to clear the known failure rate before concluding that
-  a device ignores a command in a given state.</li>
-<li>Auto-restart after mains loss works: the unit returned on and resumed dehumidifying by itself.</li>
-<li>50 kbit/s first, then 125. Deriving the rate from an oscilloscope is more reliable than cycling them.</li>
-<li>The pump is <strong>momentary</strong> (~28 s, self-terminating), hence a button rather than a switch. The
-  integral pump lifts 19.6 ft, so the drain route must be established before it is tested.</li>
-<li><strong>The panel is dead in standby.</strong> Panel buttons do nothing until the unit is powered on, so a
-  panel-function test run against a unit that is merely plugged in produces no beep, no display
-  change and a flat payload — indistinguishable from "this function does not exist".</li>
-<li><strong><code>E2</code> from <code>ON/OFF + GPP</code> is benign.</strong> On this revision that combination is a leftover from a
-  sibling model (where it toggled °C/°F) and displays <code>E2</code>; AlorAir support confirms it is caused
-  by an incorrect button operation and does not indicate a malfunction. <code>DRAIN + GPP</code> does show
-  coil temperature. Note the frame reports RH % and °C whatever the panel displays, so display
-  toggles do not corrupt the entities.</li>
-<li>Renaming the ESPHome device does <strong>not</strong> rename existing Home Assistant entity IDs — they are
-  sticky. Decide the name before adoption (<code>sensor.dehumidifier_*</code>), or budget a UI rename pass.</li>
-<li>Retain the packaging and the return window until the write path is proven. Read-only success does
-  not prove control, and revisions differ across this family.</li>
-<li>The published field map and the printed humidity range do not transfer between sibling models: same
-  family and possibly the same mainboard, different controller revision, shifted bytes. Establish the
-  layout on the delivered unit.</li>
+<li>If the dehumidifier uses the Home Assistant reading (50%), the target of 55% has been reached, so it should be satisfied and the compressor should be off.</li>
+<li>If it uses its internal reading (60%), humidity is above the 55% target, so it should demand dehumidification and run the compressor.</li>
 </ul>
-<blockquote><strong>Status:</strong> bench work complete. Read-only decode, all five handset commands, drain-mode and
-GPP-mode reporting, the <code>Fault</code> detector, and remote-less polling with Home Assistant-averaged
-humidity are verified. Drain mode and GPP mode are panel-only settings and deliberately not
-presented as controllable entities.</blockquote>
+<p>This test confirms which sensor is controlling the humidistat.</p>
+<h3>What happens if Home Assistant becomes unavailable?</h3>
+<p>The firmware uses this fallback order:</p>
+<ol>
+<li>A valid, fresh Home Assistant humidity value (less than 120 seconds old).</li>
+<li>The dehumidifier's own humidity reading.</li>
+<li>A default value of 50% RH and 20 °C.</li>
+</ol>
+<p>An empty or invalid average sensor list makes the Home Assistant sensor unavailable. The firmware treats that value as stale and falls back rather than sending an invalid reading.</p>
+<h3>Avoid running two remote pollers</h3>
+<p>Never run the physical handset and ESP32 remote emulation at the same time.</p>
+<p>When <code>Remote emulation</code> is on, the handset must be unplugged. Two pollers can cause conflicting readings and command contention.</p>
+<p>If emulation is off and the handset is unplugged, the CAN bus becomes silent. Home Assistant sensor values will stop updating, and commands cannot be confirmed. After a reboot, entities may show <code>Unknown</code> because no status frames are arriving. This can look like a wiring fault.</p>
+<h2>9. CAN protocol details (for advanced users)</h2>
+<p>This section is mainly for people modifying the ESPHome configuration or debugging the CAN bus.</p>
+<p>The unit uses:</p>
+<ul>
+<li>CAN ID: <code>0x123</code></li>
+<li>Data length: 8 bytes</li>
+<li>Bit rate: 50 kbit/s</li>
+<li>Approximately 22 frames per second</li>
+</ul>
+<p>The tested HD35P uses <strong>50 kbit/s</strong>. A 125 kbit/s setting did not receive frames on this unit.</p>
+<h3>ESPHome CAN configuration</h3>
+<p>The Olimex onboard CAN connection uses TX GPIO5 and RX GPIO35.</p>
+<pre><code class="language-yaml">canbus:
+  - platform: esp32_can
+    id: can0
+    tx_pin: GPIO5
+    rx_pin: GPIO35
+    can_id: 0x123
+    bit_rate: 50kbps
+    max_frames_per_loop: 200
+    mode: LISTENONLY
+</code></pre>
+<p>Use <code>LISTENONLY</code> while observing traffic. Change to <code>NORMAL</code> only after you are ready to send and have verified the commands.</p>
+<p>The <code>max_frames_per_loop: 200</code> setting is needed to keep up with the bus traffic.</p>
+<p>The original captures were made with the handset connected. Payload bytes appear in ESPHome logs at <code>VERBOSE</code> level; <code>DEBUG</code> shows only frame headers.</p>
+<h3>Identify the two types of frames</h3>
+<p>Both frame types use CAN ID <code>0x123</code>. Byte 0 identifies the sender:</p>
+<ul>
+<li><code>byte 0 == 0x01</code>: a handset frame (poll or button press). Bytes 3 and 4 contain the handset's own sensor readings, not the dehumidifier's readings.</li>
+<li>Any other value: a dehumidifier status frame.</li>
+</ul>
+<h3>Dehumidifier status frame</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Byte</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td>Internal relative humidity (%)</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td>RH setpoint (35–90; 34 means continuous mode)</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td>Constant <code>0x32</code> (50) in all captured frames; purpose unknown</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td>Room temperature (°C)</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td>Coil temperature (°C)</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td>Operating status flags (see below)</td>
+</tr>
+<tr>
+<td style="text-align: right;">6</td>
+<td>Drain mode and compressor status</td>
+</tr>
+<tr>
+<td style="text-align: right;">7</td>
+<td>Startup/ready status</td>
+</tr>
+</tbody>
+</table>
+<p>Byte 5 contains these flags:</p>
+<table>
+<thead>
+<tr>
+<th>Bit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x01</code></td>
+<td>Dehumidification demand</td>
+</tr>
+<tr>
+<td><code>0x02</code></td>
+<td>Humidity target satisfied / idle while powered</td>
+</tr>
+<tr>
+<td><code>0x08</code></td>
+<td>Continuous mode</td>
+</tr>
+<tr>
+<td><code>0x10</code></td>
+<td>Pump running</td>
+</tr>
+<tr>
+<td><code>0x20</code></td>
+<td>Compressor stop/protection condition</td>
+</tr>
+<tr>
+<td><code>0x40</code></td>
+<td>Remote handset is the selected sensor source</td>
+</tr>
+<tr>
+<td><code>0x80</code></td>
+<td>Abnormal state; exposed as <code>Fault</code></td>
+</tr>
+</tbody>
+</table>
+<p>Power is calculated from byte 5:</p>
+<pre><code class="language-text">on = (byte5 &amp; 0x03) != 0
+</code></pre>
+<p>The <code>0x20</code> flag is not a simple on/off or fan indicator. It can appear after power-off, clear around 23 seconds after power-on, and also appear when the humidistat is satisfied while the unit remains powered.</p>
+<p>To determine whether the compressor is actually running, use byte 6 bit <code>0x04</code>. The <code>Dehumidifying</code> sensor alone does not distinguish every moment between demand being reported and the compressor starting.</p>
+<p>The fan is not reported directly by the unit. The project estimates fan operation as demand being active, or for 60 seconds after demand clears. This 60-second run-on period was measured on the tested unit and may need adjustment if another revision behaves differently.</p>
+<h2>10. How commands are sent reliably</h2>
+<p>The dehumidifier does not accept every command frame. A single frame was accepted only about 38% of the time in testing.</p>
+<p>Repeated frames improve reliability:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Identical attempts</th>
+<th style="text-align: right;">Approximate chance of a missed command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">62%</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">40%</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">20%</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">15%</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">10%</td>
+</tr>
+<tr>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">5.7%</td>
+</tr>
+</tbody>
+</table>
+<p>The firmware therefore uses a <strong>send, verify, and retry</strong> approach:</p>
+<ol>
+<li>Send six identical frames, 120 ms apart.</li>
+<li>Wait 1.2 seconds for the unit to respond.</li>
+<li>Check whether the unit reached the requested state.</li>
+<li>If it did not, send the command again.</li>
+</ol>
+<p>The spacing matters: repeats must be more than one CAN bus cycle apart to count as separate attempts.</p>
+<p>In testing, 20 out of 20 commands reached the requested state. The retry step was needed for two of them.</p>
+<p>Commands are absolute rather than toggles. For example:</p>
+<ul>
+<li><code>01 01 01</code> means turn on.</li>
+<li><code>01 01 00</code> means turn off.</li>
+</ul>
+<p>This is safer than a toggle because a missed command cannot leave the software and appliance permanently out of sync.</p>
+<h3>Command frames</h3>
+<p>Bytes 3–4 of every frame carry the remote's own humidity and temperature readings, so they must hold
+plausible values rather than zeros.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Frame</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Power on</td>
+<td><code>01 01 01</code></td>
+</tr>
+<tr>
+<td>Power off</td>
+<td><code>01 01 00</code></td>
+</tr>
+<tr>
+<td>Setpoint</td>
+<td><code>01 05 &lt;35–90&gt;</code></td>
+</tr>
+<tr>
+<td>Continuous mode</td>
+<td><code>01 05 22</code> (34 is the continuous-mode value)</td>
+</tr>
+<tr>
+<td>Sensor source → remote handset</td>
+<td><code>01 04 01</code></td>
+</tr>
+<tr>
+<td>Sensor source → internal sensor</td>
+<td><code>01 04 00</code></td>
+</tr>
+<tr>
+<td>Run drain pump (~28 s)</td>
+<td><code>01 02 01</code></td>
+</tr>
+<tr>
+<td>Idle poll</td>
+<td><code>01 00 00 &lt;RH&gt; &lt;°C&gt; 00 00 00</code></td>
+</tr>
+</tbody>
+</table>
+<h2>11. Other findings and limitations</h2>
+<ul>
+<li>Setpoints can be changed while the unit is off.</li>
+<li>The unit automatically restarted after a mains power loss in testing.</li>
+<li>The drain pump runs for about 28 seconds and stops by itself. It is therefore exposed as a button, not a switch.</li>
+<li>The built-in pump can lift water about 19.6 ft. Establish the drain route before testing it.</li>
+<li>The front-panel buttons do not work while the unit is in standby. Power the unit on before testing panel functions.</li>
+<li>On this revision, pressing <code>ON/OFF + GPP</code> can display <code>E2</code>. AlorAir support confirmed that this results from an incorrect button operation and is not a malfunction. <code>DRAIN + GPP</code> displays coil temperature.</li>
+<li>Changing the panel's temperature display does not change the CAN data: the bus continues to report humidity in percent and temperature in °C.</li>
+<li>Do not assume another Sentinel model has the same CAN map. The HD55P/HD55S work documented elsewhere provided a starting point, but the tested HD35P uses a different controller revision, a different bit rate, and shifted data bytes.</li>
+<li>Keep the packaging and return window until you have verified that commands work. Read-only monitoring does not prove that control commands will work.</li>
+</ul>
+<h2>12. Repository files</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>esphome/common.yaml</code></td>
+<td>Shared board settings, API/OTA, CAN protocol, and entities.</td>
+</tr>
+<tr>
+<td><code>esphome/dehumidifier-hd35p-wifi.yaml</code></td>
+<td>Wi-Fi configuration.</td>
+</tr>
+<tr>
+<td><code>esphome/dehumidifier-hd35p-ethernet.yaml</code></td>
+<td>Ethernet configuration.</td>
+</tr>
+<tr>
+<td><code>esphome/secrets.example.yaml</code></td>
+<td>Template for the required secrets.</td>
+</tr>
+<tr>
+<td><code>ha/crawlspace-average.yaml</code></td>
+<td>Optional Home Assistant package for averaging crawlspace sensors.</td>
+</tr>
+<tr>
+<td><code>wiring.svg</code></td>
+<td>Wiring diagram.</td>
+</tr>
+<tr>
+<td><code>tools/parse_canbus_log.py</code></td>
+<td>Converts ESPHome verbose CAN logs into a table of distinct payloads.</td>
+</tr>
+<tr>
+<td><code>tools/record_entity_states.py</code></td>
+<td>Records Home Assistant entity changes through the API.</td>
+</tr>
+<tr>
+<td><code>build.py</code></td>
+<td>Regenerates the README and project web page from the Markdown source.</td>
+</tr>
+<tr>
+<td><code>index.html</code></td>
+<td>Rendered project page.</td>
+</tr>
+</tbody>
+</table>
+<p>The CAN protocol and entities are defined in one shared file. The Wi-Fi and Ethernet configurations include that file, so protocol changes apply to both builds.</p>
+<p>Secrets, local host addresses, ESPHome build files, firmware binaries, and CAN capture logs are excluded from version control.</p>
+<h2>13. Project status</h2>
+<p>The bench testing for this project is complete on the tested HD35P revision.</p>
+<p>Verified functions include:</p>
+<ul>
+<li>Read-only CAN decoding.</li>
+<li>All five handset commands.</li>
+<li>Drain-mode reporting.</li>
+<li>GPP-mode reporting and the <code>Fault</code> warning.</li>
+<li>Remote-less polling using humidity values from Home Assistant.</li>
+<li>Command verification and retry handling.</li>
+</ul>
+<p>Drain mode and GPP mode are reported or detected where possible, but they cannot be controlled over CAN. Those settings must be changed on the appliance itself.</p>
 <h2>License</h2>
-<p>MIT — see <a href="LICENSE">LICENSE</a>. Covers everything here: the ESPHome configuration, the
-tooling, the wiring diagram and this write-up.</p>
-<p>The protocol findings themselves are facts about the appliance rather than authored work,
-so they are simply documented for anyone to use — no attribution needed to act on them,
-though a link back is always appreciated if the write-up saved you the reverse engineering.</p>
+<p>MIT. See <a href="LICENSE"><code>LICENSE</code></a>.</p>
+<p>The license covers the ESPHome configuration, tools, wiring diagram, and documentation.</p>
 <footer>Compiled 2026-12-07 from the project records in <code>crawlspace-moisture-remediation</code>. Protocol findings apply to the controller revision noted above — verify the byte map on your own unit before trusting it.</footer>
 </main></body></html>
