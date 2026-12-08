@@ -72,6 +72,17 @@ template:
                       | map('trim') | reject('eq', '') | list)
                | selectattr('state', 'is_number') | list | count }}
 
+      # ---- heartbeat ------------------------------------------------------------
+      # The ESP32 imports this to prove the link is alive. Home Assistant only pushes a
+      # state change when a value changes, so the crawlspace average can sit unchanged
+      # for hours; the heartbeat changes every minute, which is the only honest sign of
+      # a live connection. Traffic cost: one small state change per minute.
+      # The firmware tolerates three missed minutes before it falls back.
+      - name: "Crawlspace heartbeat"
+        unique_id: crawlspace_heartbeat
+        icon: mdi:heart-pulse
+        state: "{{ (as_timestamp(now()) // 60) | int }}"
+
       # ---- temperature ----------------------------------------------------------
       - name: "Crawlspace temperature average"
         unique_id: crawlspace_temperature_average

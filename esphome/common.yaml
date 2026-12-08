@@ -79,6 +79,15 @@ sensor:
     internal: true
     on_value:
       - lambda: id(ha_tp_ms) = millis();
+  # Heartbeat: an entity that changes once a minute. Home Assistant only pushes a state
+  # change when a value actually changes, so the crawlspace average can sit unchanged for
+  # hours and is not evidence of a dead link. The heartbeat IS evidence of a live link.
+  - platform: homeassistant
+    id: ha_hb
+    entity_id: sensor.crawlspace_heartbeat
+    internal: true
+    on_value:
+      - lambda: id(ha_hb_ms) = millis();
   - platform: template
     id: hd_fed_rh
     name: "Home Assistant Humidity"
@@ -478,6 +487,9 @@ globals:
   - id: hs_cleared          # handset sensors already marked unknown
     type: bool
     restore_value: false
+  - id: ha_hb_ms            # when the Home Assistant heartbeat last arrived
+    type: uint32_t
+    restore_value: false
   - id: ha_tp_ms
     type: uint32_t
     restore_value: false
@@ -553,14 +565,21 @@ interval:
             id(hd_remote_temp).publish_state(NAN);
           }
 
+          // Freshness is judged on the LINK, not on the age of the number. Home Assistant
+          // only sends a state change when a value changes, so a stable crawlspace average
+          // (the normal winter case) would otherwise be mistaken for a stale one after two
+          // minutes and silently swapped for the unit's own inlet reading.
+          // A heartbeat entity that updates once a minute proves the link is alive.
+          // Until that entity exists (ha_hb_ms still 0) the value alone is accepted, so a
+          // fresh install keeps working before the heartbeat is added.
+          bool ha_link = (id(ha_hb_ms) == 0) || (millis() - id(ha_hb_ms) < 180000);
+
           float h = id(ha_rh).state;
-          bool h_ok = (millis() - id(ha_rh_ms) < 120000) && h >= 0 && h <= 100;
-          if (!h_ok) h = id(hd_rh).state;        // fall back to the unit's own sensor
-          if (!(h >= 0 && h <= 100)) h = 50;     // and to a safe value if that is NaN too
+          if (!(ha_link && h >= 0 && h <= 100)) h = id(hd_rh).state;   // NaN, unavailable, or link down
+          if (!(h >= 0 && h <= 100)) h = 50;
 
           float t = id(ha_tp).state;
-          bool t_ok = (millis() - id(ha_tp_ms) < 120000) && t > -40 && t < 80;
-          if (!t_ok) t = id(hd_temp).state;
+          if (!(ha_link && t > -40 && t < 80)) t = id(hd_temp).state;
           if (!(t > -40 && t < 80)) t = 20;
 
           id(fed_rh_v) = (uint8_t) h;

@@ -432,7 +432,7 @@ The default configuration expects these Home Assistant entities:
 - `sensor.crawlspace_humidity_average`
 - `sensor.crawlspace_temperature_average`
 
-The ESP32 imports values that are no more than 120 seconds old. It sends remote poll frames approximately every 60 ms.
+The ESP32 imports the average, the temperature and a heartbeat entity. It sends remote poll frames approximately every 60 ms.
 
 The dehumidifier responds to the remote's poll. It does not transmit status frames on its own, which is why the ESP32 must generate the polls.
 
@@ -578,9 +578,11 @@ This test confirms which sensor is controlling the humidistat.
 
 The firmware uses this fallback order:
 
-1. A valid, fresh Home Assistant humidity value (less than 120 seconds old).
+1. The Home Assistant humidity value, while the link is alive.
 2. The dehumidifier's own humidity reading.
 3. A default value of 50% RH and 20 °C.
+
+"While the link is alive" is judged on a heartbeat, not on the age of the number. Home Assistant only pushes a state change when a value actually changes, so a crawlspace average that holds at 45.4% for hours is normal, not stale. An earlier build treated anything older than two minutes as stale and quietly swapped in the unit's own reading, which made the whole feature look broken in exactly the weather where it matters. The heartbeat entity changes once a minute; the firmware tolerates three missed minutes before it falls back. Until the heartbeat exists, the value alone is accepted, so a fresh install works before it is added.
 
 An empty or invalid average sensor list makes the Home Assistant sensor unavailable. The firmware treats that value as stale and falls back rather than sending an invalid reading.
 

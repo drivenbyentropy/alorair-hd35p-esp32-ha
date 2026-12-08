@@ -653,7 +653,7 @@ action:
 <li><code>sensor.crawlspace_humidity_average</code></li>
 <li><code>sensor.crawlspace_temperature_average</code></li>
 </ul>
-<p>The ESP32 imports values that are no more than 120 seconds old. It sends remote poll frames approximately every 60 ms.</p>
+<p>The ESP32 imports the average, the temperature and a heartbeat entity. It sends remote poll frames approximately every 60 ms.</p>
 <p>The dehumidifier responds to the remote's poll. It does not transmit status frames on its own, which is why the ESP32 must generate the polls.</p>
 <p>In the captures, all 426 status frames arrived about 0.1 ms after a poll. With the ESP32 polling every
 60 ms, the unit answered 16.2 frames per second — a 97% reply rate, with no bus errors.</p>
@@ -803,10 +803,11 @@ data:
 <h3>What happens if Home Assistant becomes unavailable?</h3>
 <p>The firmware uses this fallback order:</p>
 <ol>
-<li>A valid, fresh Home Assistant humidity value (less than 120 seconds old).</li>
+<li>The Home Assistant humidity value, while the link is alive.</li>
 <li>The dehumidifier's own humidity reading.</li>
 <li>A default value of 50% RH and 20 °C.</li>
 </ol>
+<p>"While the link is alive" is judged on a heartbeat, not on the age of the number. Home Assistant only pushes a state change when a value actually changes, so a crawlspace average that holds at 45.4% for hours is normal, not stale. An earlier build treated anything older than two minutes as stale and quietly swapped in the unit's own reading, which made the whole feature look broken in exactly the weather where it matters. The heartbeat entity changes once a minute; the firmware tolerates three missed minutes before it falls back. Until the heartbeat exists, the value alone is accepted, so a fresh install works before it is added.</p>
 <p>An empty or invalid average sensor list makes the Home Assistant sensor unavailable. The firmware treats that value as stale and falls back rather than sending an invalid reading.</p>
 <h3>Avoid running two remote pollers</h3>
 <p>Never run the physical handset and <code>Handset Emulation</code> at the same time.</p>
