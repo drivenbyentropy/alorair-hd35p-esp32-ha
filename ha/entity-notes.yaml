@@ -39,9 +39,9 @@ homeassistant:
 
     sensor.dehumidifier_home_assistant_humidity:
       notes: >-
-        The humidity the ESP32 is actually sending to the unit. Falls back to the device's own
-        reading when the Home Assistant link is down (no heartbeat for 3 minutes) - if it matches
-        Device Humidity, the Home Assistant feed is not in use.
+        The humidity the ESP32 will send to the unit when Humidity Reference is set to Home
+        Assistant. It falls back to the device's own reading when the Home Assistant link is down
+        (no heartbeat for 3 minutes), so matching Device Humidity means the fallback is active.
 
     sensor.dehumidifier_handset_humidity:
       notes: >-

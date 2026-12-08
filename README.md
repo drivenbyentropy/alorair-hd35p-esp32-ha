@@ -289,7 +289,7 @@ The current build provides **26 entities**.
 - `Device Temperature` — temperature measured by the dehumidifier's own sensor.
 - `Coil Temperature` — evaporator/coil temperature.
 - `Handset Humidity` and `Handset Temperature` — the wired handset's own readings. They show `Unknown` when no handset is connected, because nothing is measuring them.
-- `Home Assistant Humidity` — the value the ESP32 is currently sending to the unit.
+- `Home Assistant Humidity` — the value the ESP32 will send to the unit when `Humidity Reference` is set to `Home Assistant`.
 - `Drain Mode` — `Pump` or `Gravity`.
 - Diagnostics: `Status Byte`, `Byte 6 Compressor`, `Byte 7 Ready`, `Last Remote Command`, and three ages: `Home Assistant Humidity Age`, `Home Assistant Temperature Age` and `Heartbeat Age`.
 

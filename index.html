@@ -450,7 +450,7 @@ esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-add
 <li><code>Device Temperature</code> — temperature measured by the dehumidifier's own sensor.</li>
 <li><code>Coil Temperature</code> — evaporator/coil temperature.</li>
 <li><code>Handset Humidity</code> and <code>Handset Temperature</code> — the wired handset's own readings. They show <code>Unknown</code> when no handset is connected, because nothing is measuring them.</li>
-<li><code>Home Assistant Humidity</code> — the value the ESP32 is currently sending to the unit.</li>
+<li><code>Home Assistant Humidity</code> — the value the ESP32 will send to the unit when <code>Humidity Reference</code> is set to <code>Home Assistant</code>.</li>
 <li><code>Drain Mode</code> — <code>Pump</code> or <code>Gravity</code>.</li>
 <li>Diagnostics: <code>Status Byte</code>, <code>Byte 6 Compressor</code>, <code>Byte 7 Ready</code>, <code>Last Remote Command</code>, and three ages: <code>Home Assistant Humidity Age</code>, <code>Home Assistant Temperature Age</code> and <code>Heartbeat Age</code>.</li>
 </ul>
