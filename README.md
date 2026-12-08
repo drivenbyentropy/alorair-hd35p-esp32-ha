@@ -546,9 +546,9 @@ The firmware imports should point to the expected IDs:
   internal: true
 ```
 
-### The switch and the select
+### Handset Emulation and Humidity Reference — both have to be right
 
-Two separate decisions, and both have to be right.
+These are two separate decisions about one question: whose humidity does the unit believe?
 
 | | `Handset Emulation` | `Humidity Reference` |
 |---|---|---|
