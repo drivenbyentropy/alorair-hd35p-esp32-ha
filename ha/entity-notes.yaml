@@ -100,6 +100,23 @@ homeassistant:
         Raw byte 7. Bit 0x20 appears once the unit is answering polls. The rest of the byte has
         never changed on this revision and is unexplained.
 
+    sensor.dehumidifier_home_assistant_humidity_age:
+      notes: >-
+        Seconds since Home Assistant last sent a humidity value. It climbs into the hours while the
+        average is steady, which is normal - Home Assistant only sends a value when it changes. The
+        feed does not depend on this age any more; the heartbeat does that job.
+
+    sensor.dehumidifier_home_assistant_temperature_age:
+      notes: >-
+        Seconds since Home Assistant last sent a temperature value. Same story as the humidity age:
+        a large number is expected, not a fault.
+
+    sensor.dehumidifier_heartbeat_age:
+      notes: >-
+        Seconds since the last Home Assistant heartbeat. This is the real liveness signal: above 180
+        seconds the firmware stops trusting Home Assistant and falls back to Device Humidity. Unknown
+        until the heartbeat entity exists.
+
     text_sensor.dehumidifier_last_remote_command:
       notes: >-
         The last frame the handset sent that was not a poll. Useful for spotting a command that

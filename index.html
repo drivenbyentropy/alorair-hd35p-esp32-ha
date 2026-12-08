@@ -39,7 +39,7 @@ footer{margin-top:46px;padding-top:16px;border-top:1px solid var(--l);color:var(
 </style></head><body><main>
 <!-- Drop the badge for a finished report; keep it while the text is unapproved. -->
 <h1>AlorAir Sentinel HD35P: ESPHome + Home Assistant</h1>
-<p class="sub">Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: RJ45 CAN tap, ESPHome bridge, decoded protocol, 23 entities.</p>
+<p class="sub">Two-way local control of a non-Wi-Fi Sentinel HD35P crawlspace dehumidifier: RJ45 CAN tap, ESPHome bridge, decoded protocol, 26 entities.</p>
 <p>Control the <strong>non-Wi-Fi AlorAir Sentinel HD35P dehumidifier locally</strong> from Home Assistant using an ESP32 connected to the unit's RJ45 remote port.</p>
 <ul>
 <li>No cloud service is required.</li>
@@ -443,7 +443,7 @@ esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-add
 <p>Only uncomment <code>power_pin: GPIO12</code> if the Ethernet PHY does not establish a link.</p>
 <p>Do not enable Wi-Fi and Ethernet together in one build unless you also configure ESPHome's <code>network:</code> priority list. ESP32 requires a priority list when both interfaces are enabled.</p>
 <h2>6. What appears in Home Assistant?</h2>
-<p>The current build provides <strong>23 entities</strong>.</p>
+<p>The current build provides <strong>26 entities</strong>.</p>
 <h3>Sensors</h3>
 <ul>
 <li><code>Device Humidity</code> — humidity measured by the dehumidifier's own sensor.</li>
@@ -452,8 +452,9 @@ esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-add
 <li><code>Handset Humidity</code> and <code>Handset Temperature</code> — the wired handset's own readings. They show <code>Unknown</code> when no handset is connected, because nothing is measuring them.</li>
 <li><code>Home Assistant Humidity</code> — the value the ESP32 is currently sending to the unit.</li>
 <li><code>Drain Mode</code> — <code>Pump</code> or <code>Gravity</code>.</li>
-<li>Diagnostics: <code>Status Byte</code>, <code>Byte 6 Compressor</code>, <code>Byte 7 Ready</code>, and <code>Last Remote Command</code>.</li>
+<li>Diagnostics: <code>Status Byte</code>, <code>Byte 6 Compressor</code>, <code>Byte 7 Ready</code>, <code>Last Remote Command</code>, and three ages: <code>Home Assistant Humidity Age</code>, <code>Home Assistant Temperature Age</code> and <code>Heartbeat Age</code>.</li>
 </ul>
+<p>The three ages are the diagnostic that matters when the feed misbehaves. The humidity and temperature ages will climb into the hours whenever the average is steady, which is normal — Home Assistant only sends a value when it changes. <code>Heartbeat Age</code> is the one to watch: above 180 seconds and the firmware has stopped trusting Home Assistant and fallen back to the unit's own reading.</p>
 <h3>Binary sensors</h3>
 <ul>
 <li><code>Dehumidifying</code></li>

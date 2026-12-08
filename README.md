@@ -281,7 +281,7 @@ Do not enable Wi-Fi and Ethernet together in one build unless you also configure
 
 ## 6. What appears in Home Assistant?
 
-The current build provides **23 entities**.
+The current build provides **26 entities**.
 
 ### Sensors
 
@@ -291,7 +291,9 @@ The current build provides **23 entities**.
 - `Handset Humidity` and `Handset Temperature` — the wired handset's own readings. They show `Unknown` when no handset is connected, because nothing is measuring them.
 - `Home Assistant Humidity` — the value the ESP32 is currently sending to the unit.
 - `Drain Mode` — `Pump` or `Gravity`.
-- Diagnostics: `Status Byte`, `Byte 6 Compressor`, `Byte 7 Ready`, and `Last Remote Command`.
+- Diagnostics: `Status Byte`, `Byte 6 Compressor`, `Byte 7 Ready`, `Last Remote Command`, and three ages: `Home Assistant Humidity Age`, `Home Assistant Temperature Age` and `Heartbeat Age`.
+
+The three ages are the diagnostic that matters when the feed misbehaves. The humidity and temperature ages will climb into the hours whenever the average is steady, which is normal — Home Assistant only sends a value when it changes. `Heartbeat Age` is the one to watch: above 180 seconds and the firmware has stopped trusting Home Assistant and fallen back to the unit's own reading.
 
 ### Binary sensors
 

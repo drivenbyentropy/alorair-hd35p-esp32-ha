@@ -121,6 +121,45 @@ sensor:
     icon: mdi:counter
     entity_category: diagnostic
     accuracy_decimals: 0
+  # --- Home Assistant link diagnostics ---------------------------------------
+  # How long since each imported entity last arrived, in seconds. These make the
+  # liveness design visible: the humidity and temperature ages will climb to hours
+  # when the average is steady (normal), while the heartbeat age stays under ~60 s.
+  # A heartbeat age above 180 s is why the feed would have fallen back.
+  - platform: template
+    id: ha_rh_age
+    name: "Home Assistant Humidity Age"
+    icon: mdi:timer-sand
+    unit_of_measurement: "s"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: |-
+      if (id(ha_rh_ms) == 0) return NAN;
+      return (millis() - id(ha_rh_ms)) / 1000.0f;
+  - platform: template
+    id: ha_tp_age
+    name: "Home Assistant Temperature Age"
+    icon: mdi:timer-sand
+    unit_of_measurement: "s"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: |-
+      if (id(ha_tp_ms) == 0) return NAN;
+      return (millis() - id(ha_tp_ms)) / 1000.0f;
+  - platform: template
+    id: ha_hb_age
+    name: "Heartbeat Age"
+    icon: mdi:heart-pulse
+    unit_of_measurement: "s"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: |-
+      if (id(ha_hb_ms) == 0) return NAN;
+      return (millis() - id(ha_hb_ms)) / 1000.0f;
+
   - platform: template
     id: hd_b7
     name: "Byte 7 Ready"
