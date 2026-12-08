@@ -103,16 +103,19 @@ sensor:
   - platform: template
     id: hd_status_raw
     name: "Status byte"
+    icon: mdi:counter
     entity_category: diagnostic
     accuracy_decimals: 0
   - platform: template
     id: hd_b6
     name: "Byte 6 compressor"
+    icon: mdi:counter
     entity_category: diagnostic
     accuracy_decimals: 0
   - platform: template
     id: hd_b7
     name: "Byte 7 ready"
+    icon: mdi:counter
     entity_category: diagnostic
     accuracy_decimals: 0
 
@@ -131,6 +134,7 @@ binary_sensor:
   - platform: template
     id: hd_ready
     name: "Unit ready"
+    icon: mdi:check-circle
     entity_category: diagnostic
   - platform: template
     id: hd_compressor
@@ -267,6 +271,7 @@ number:
   - platform: template
     id: hd_setpoint_sp
     name: "Setpoint"
+    icon: mdi:water-percent
     optimistic: false
     unit_of_measurement: "%"
     min_value: 35          # 35 is the hard floor: 34 means CONTINUOUS MODE
@@ -300,6 +305,7 @@ switch:
   - platform: template
     id: hd_power
     name: "Power"
+    icon: mdi:power
     optimistic: false
     restore_mode: DISABLED
     turn_on_action:
@@ -326,6 +332,7 @@ switch:
   - platform: template
     id: hd_continuous
     name: "Continuous mode"
+    icon: mdi:sync
     optimistic: false
     restore_mode: DISABLED
     turn_on_action:
@@ -359,6 +366,7 @@ switch:
   - platform: template
     id: hd_remote_sensor
     name: "Remote sensor"
+    icon: mdi:remote
     optimistic: false
     restore_mode: DISABLED
     turn_on_action:
@@ -392,6 +400,7 @@ switch:
   - platform: template
     id: poll_emu
     name: "Remote emulation"
+    icon: mdi:access-point
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
     on_turn_on:
@@ -407,6 +416,7 @@ button:
   - platform: template
     id: run_pump
     name: "Run drain pump"
+    icon: mdi:water-pump
     on_press:
       - lambda: |-
           uint8_t rh = id(fed_rh_v);   // what we present as "the remote's" reading
@@ -553,6 +563,7 @@ text_sensor:
   - platform: template
     id: hd_drain_mode
     name: "Drain mode"
+    icon: mdi:valve
   # Exact bytes of the last handset button frame (diagnostic).
   - platform: template
     id: hd_last_cmd
