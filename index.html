@@ -705,11 +705,20 @@ data:
   value: &quot;sensor.bay_a_humidity, sensor.new_sensor&quot;
 </code></pre>
 <p><strong>Important: the entity IDs must match exactly.</strong></p>
-<p>The ESP32 expects:</p>
+<p>The ESP32 expects three entities, with exactly these IDs:</p>
 <ul>
-<li><code>sensor.crawlspace_humidity_average</code></li>
-<li><code>sensor.crawlspace_temperature_average</code></li>
+<li><code>sensor.crawlspace_humidity_average</code> — the humidity to regulate on.</li>
+<li><code>sensor.crawlspace_temperature_average</code> — Celsius, and deliberately without a unit; see below.</li>
+<li><code>sensor.crawlspace_heartbeat</code> — must change value at least once a minute.</li>
 </ul>
+<p>The heartbeat exists because Home Assistant only sends a value when it changes, so the average can
+sit still for hours. It needs no meaning, only movement: minutes since the epoch is the usual
+choice. It costs one small state change per minute, and until it exists the firmware accepts the
+readings without checking whether Home Assistant is alive.</p>
+<p><strong>The temperature sensor must be unitless.</strong> If it declares <code>°C</code> while Home Assistant's system unit
+is °F, Home Assistant stores the state in Fahrenheit, and the firmware — which expects Celsius —
+transmits 70 as 70 °C. The remote temperature then reads 158 °F, which looks like a protocol fault
+and is a unit mismatch. Leave the unit off that sensor and have it output Celsius.</p>
 <p>Home Assistant creates entity IDs from the sensor names. If an ID is already in use, Home Assistant may add <code>_2</code> to the new entity. The ESP32 will not automatically find that renamed entity. Check the actual entity IDs in Home Assistant before enabling remote emulation.</p>
 <p>The firmware imports should point to the expected IDs:</p>
 <pre><code class="language-yaml">- platform: homeassistant
@@ -758,7 +767,7 @@ data:
 <h3>Activate Home Assistant humidity control</h3>
 <p>Follow these steps in order:</p>
 <ol>
-<li>Create your Home Assistant humidity source. Confirm that it has the exact expected entity ID and reports a valid number.</li>
+<li>Create your Home Assistant humidity source and the heartbeat entity. Confirm that both have the exact expected entity IDs, that the humidity reports a valid number, and that the heartbeat changes once a minute.</li>
 <li>Unplug the physical wired handset from the RJ45 breakout. Do not run the handset and ESP32 poller together.</li>
 <li>Check that <code>Handset Emulation</code> is on. It is on by default, so this is a check rather than an action unless you turned it off earlier.</li>
 <li>Check that <code>Home Assistant Humidity</code> shows the value from Home Assistant.</li>

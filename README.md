@@ -506,10 +506,21 @@ data:
 
 **Important: the entity IDs must match exactly.**
 
-The ESP32 expects:
+The ESP32 expects three entities, with exactly these IDs:
 
-- `sensor.crawlspace_humidity_average`
-- `sensor.crawlspace_temperature_average`
+- `sensor.crawlspace_humidity_average` — the humidity to regulate on.
+- `sensor.crawlspace_temperature_average` — Celsius, and deliberately without a unit; see below.
+- `sensor.crawlspace_heartbeat` — must change value at least once a minute.
+
+The heartbeat exists because Home Assistant only sends a value when it changes, so the average can
+sit still for hours. It needs no meaning, only movement: minutes since the epoch is the usual
+choice. It costs one small state change per minute, and until it exists the firmware accepts the
+readings without checking whether Home Assistant is alive.
+
+**The temperature sensor must be unitless.** If it declares `°C` while Home Assistant's system unit
+is °F, Home Assistant stores the state in Fahrenheit, and the firmware — which expects Celsius —
+transmits 70 as 70 °C. The remote temperature then reads 158 °F, which looks like a protocol fault
+and is a unit mismatch. Leave the unit off that sensor and have it output Celsius.
 
 Home Assistant creates entity IDs from the sensor names. If an ID is already in use, Home Assistant may add `_2` to the new entity. The ESP32 will not automatically find that renamed entity. Check the actual entity IDs in Home Assistant before enabling remote emulation.
 
@@ -542,7 +553,7 @@ Neither is enough on its own:
 
 Follow these steps in order:
 
-1. Create your Home Assistant humidity source. Confirm that it has the exact expected entity ID and reports a valid number.
+1. Create your Home Assistant humidity source and the heartbeat entity. Confirm that both have the exact expected entity IDs, that the humidity reports a valid number, and that the heartbeat changes once a minute.
 2. Unplug the physical wired handset from the RJ45 breakout. Do not run the handset and ESP32 poller together.
 3. Check that `Handset Emulation` is on. It is on by default, so this is a check rather than an action unless you turned it off earlier.
 4. Check that `Home Assistant Humidity` shows the value from Home Assistant.
