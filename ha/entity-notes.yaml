@@ -1,0 +1,116 @@
+# Per-entity notes for the dehumidifier — shown in the more-info dialog
+#
+# The ESP32 cannot send help text: the ESPHome API entity model has no description
+# field (only name, icon, entity_category, device_class, unit, precision and
+# disabled_by_default). Free text can only be attached on the Home Assistant side.
+#
+# `customize` accepts arbitrary keys and puts them into the entity's attributes, which
+# appear under "Attributes" when you click (or long-press) the entity. Two limits worth
+# knowing before you paste this:
+#   - attributes are visible in the entity's dialog, not in the hover tooltip, and not
+#     on the device page;
+#   - the text is static, so it documents behaviour rather than reporting it.
+#
+# Paste inside `homeassistant:` in configuration.yaml (or into a package), then restart
+# Home Assistant. Only the entities whose meaning is genuinely non-obvious are annotated;
+# annotating all 23 just adds noise to every dialog.
+#
+# Entity IDs follow the 2026-12-08 rename: the labels changed, and so did the object IDs,
+# so these are the current IDs, not the old ones.
+
+homeassistant:
+  customize:
+    number.dehumidifier_setpoint:
+      notes: >-
+        Target in percent, 35-90; the unit accepts nothing outside that. 34 is not a percentage -
+        it switches continuous mode. This is the target the humidistat compares the humidity
+        reference against.
+
+    select.dehumidifier_humidity_reference:
+      notes: >-
+        Which humidity the dehumidifier's own humidistat obeys. "Device" is its internal sensor.
+        "Home Assistant" is the value the ESP32 sends in the poll frames, shown as Home Assistant
+        Humidity. Needs Handset Emulation on to have any effect.
+
+    sensor.dehumidifier_device_humidity:
+      notes: >-
+        Relative humidity measured by the dehumidifier's own sensor. It keeps reporting this
+        whichever reference is selected, so matching Home Assistant Humidity proves nothing.
+
+    sensor.dehumidifier_home_assistant_humidity:
+      notes: >-
+        The humidity the ESP32 is actually sending to the unit. Falls back to the device's own
+        reading when no fresh Home Assistant value (under 120 s) is available - if it matches
+        Device Humidity, the Home Assistant feed is not in use.
+
+    sensor.dehumidifier_handset_humidity:
+      notes: >-
+        The wired handset's own reading. Shows Unknown when no handset is connected and the ESP32
+        is doing the polling, because nothing is measuring it.
+
+    sensor.dehumidifier_handset_temperature:
+      notes: >-
+        The wired handset's own temperature. Unknown when no handset is connected.
+
+    sensor.dehumidifier_coil_temperature:
+      notes: >-
+        Evaporator temperature. Read it together with Dehumidifying: a coil that stays warm while
+        demand is on means the unit is running but not cooling, which the demand bit alone cannot
+        show.
+
+    text_sensor.dehumidifier_drain_mode:
+      notes: >-
+        Pump or Gravity, decoded from byte 6 bit 0x10. Read-only: the 3-second panel hold never
+        reaches the CAN bus, so this cannot be changed from Home Assistant.
+
+    binary_sensor.dehumidifier_fault:
+      notes: >-
+        Byte 5 bit 0x80. Set when the unit regulates outside its reported RH setpoint, typically
+        GPP mode; it latches through a power cycle and clears only from the panel. The only
+        warning that the unit is chasing a target Home Assistant cannot see.
+
+    binary_sensor.dehumidifier_fan:
+      notes: >-
+        Derived, not reported - this revision has no fan bit. True during demand plus a measured
+        60 s run-on after demand clears.
+
+    binary_sensor.dehumidifier_unit_ready:
+      notes: >-
+        Byte 7 bit 0x20, inferred from timing rather than documented. False means no status
+        frames have arrived since boot, which usually means nothing is polling the bus.
+
+    switch.dehumidifier_handset_emulation:
+      notes: >-
+        Makes the ESP32 poll the unit about 17 times a second, which is the only thing that makes
+        it speak at all. On by default. The physical handset must be unplugged; turn this off
+        before reconnecting it, because two pollers fight.
+
+    sensor.dehumidifier_status_byte:
+      notes: >-
+        Raw byte 5. 0x01 demand, 0x02 on or satisfied, 0x08 continuous, 0x10 pump running,
+        0x20 compressor protection, 0x40 reading from Home Assistant, 0x80 abnormal state (Fault).
+
+    sensor.dehumidifier_byte_6_compressor:
+      notes: >-
+        Raw byte 6. Bit 0x10 is drain mode (set = pump, clear = gravity); bit 0x04 is the
+        compressor actually running, which the Dehumidifying flag alone cannot tell you.
+
+    sensor.dehumidifier_byte_7_ready:
+      notes: >-
+        Raw byte 7. Bit 0x20 appears once the unit is answering polls. The rest of the byte has
+        never changed on this revision and is unexplained.
+
+    text_sensor.dehumidifier_last_remote_command:
+      notes: >-
+        The last frame the handset sent that was not a poll. Useful for spotting a command that
+        has no entity of its own.
+
+    switch.dehumidifier_continuous_mode:
+      notes: >-
+        Writes setpoint 34 under the hood. Turning it off restores the previous setpoint, which
+        the firmware remembers.
+
+    button.dehumidifier_run_drain_pump:
+      notes: >-
+        Runs the drain pump for about 28 seconds and stops by itself. It is momentary, so it is a
+        button rather than a switch.

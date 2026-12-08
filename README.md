@@ -285,13 +285,13 @@ The current build provides **23 entities**.
 
 ### Sensors
 
-- `Humidity` — humidity measured inside the dehumidifier.
-- `Temperature` — temperature measured inside the dehumidifier.
-- `Coil temperature` — evaporator/coil temperature.
-- `Remote humidity` and `Remote temperature` — readings supplied by the wired remote.
-- `Fed humidity` — the humidity value currently being sent to the unit.
-- `Drain mode` — `Pump` or `Gravity`.
-- Diagnostics: `Status byte`, `Byte 6 compressor`, `Byte 7 ready`, and `Last remote command`.
+- `Device Humidity` — humidity measured by the dehumidifier's own sensor.
+- `Device Temperature` — temperature measured by the dehumidifier's own sensor.
+- `Coil Temperature` — evaporator/coil temperature.
+- `Handset Humidity` and `Handset Temperature` — the wired handset's own readings. They show `Unknown` when no handset is connected, because nothing is measuring them.
+- `Home Assistant Humidity` — the value the ESP32 is currently sending to the unit.
+- `Drain Mode` — `Pump` or `Gravity`.
+- Diagnostics: `Status Byte`, `Byte 6 Compressor`, `Byte 7 Ready`, and `Last Remote Command`.
 
 ### Binary sensors
 
@@ -300,7 +300,7 @@ The current build provides **23 entities**.
 - `Pump`
 - `Fan`
 - `Fault`
-- `Unit ready` (diagnostic)
+- `Unit Ready` (diagnostic)
 
 ### Controls
 
@@ -308,10 +308,10 @@ The current build provides **23 entities**.
 |---|---|---|
 | `Setpoint` | Number | Sets the relative-humidity target from 35% to 90%. |
 | `Power` | Switch | Turns the dehumidifier on or off. |
-| `Continuous mode` | Switch | Enables or disables continuous operation. |
-| `Remote sensor` | Switch | Tells the unit to regulate using the remote sensor instead of its internal sensor. |
-| `Run drain pump` | Button | Runs the drain pump for a short, self-limited cycle. |
-| `Remote emulation` | Switch | Makes the ESP32 act like the wired remote and send sensor readings. On by default; switch it off before reconnecting a handset. |
+| `Continuous Mode` | Switch | Enables or disables continuous operation. |
+| `Humidity Reference` | Select | Chooses which humidity the humidistat regulates on: `Device` (its own sensor) or `Home Assistant` (the value the ESP32 sends). |
+| `Run Drain Pump` | Button | Runs the drain pump for a short, self-limited cycle. |
+| `Handset Emulation` | Switch | Makes the ESP32 poll the unit and send readings in place of the wired handset. On by default; switch it off before reconnecting a handset. |
 
 ## 7. Important operating details
 
@@ -425,7 +425,7 @@ There are three parts:
 |---|---|---|
 | Humidity source | Home Assistant | Provides the humidity value to use. |
 | Sensor import | ESP32 | Reads the selected Home Assistant sensor. |
-| Remote emulation | ESP32 → dehumidifier | Sends the humidity and temperature values as if they came from the wired remote. |
+| Handset emulation | ESP32 → dehumidifier | Sends the humidity and temperature values as if they came from the wired handset. |
 
 The default configuration expects these Home Assistant entities:
 
@@ -520,20 +520,21 @@ The firmware imports should point to the expected IDs:
   internal: true
 ```
 
-### The two switches you must understand
+### The switch and the select
 
-`Remote emulation` and `Remote sensor` do different jobs. **Both must be enabled for Home Assistant humidity control.**
+Two separate decisions, and both have to be right.
 
-| | Remote emulation | Remote sensor |
+| | `Handset Emulation` | `Humidity Reference` |
 |---|---|---|
 | Where it acts | ESP32 | Dehumidifier |
-| Meaning | ESP32 pretends to be the wired remote and sends readings. | Dehumidifier uses the remote's readings instead of its internal sensor. |
-| How to verify | Remote poll frames are being sent and `Fed humidity` updates. | Status byte bit `0x40` is set. |
+| The question it answers | Is anything polling the unit? | Which humidity does the humidistat obey? |
+| Options | on / off | `Device` / `Home Assistant` |
+| How to verify | Poll frames are being sent and `Home Assistant Humidity` updates. | Status Byte bit `0x40` is set. |
 
-The switches are not interchangeable:
+Neither is enough on its own:
 
-- **Emulation on, Remote sensor off:** The ESP32 sends readings, but the dehumidifier ignores them and uses its internal sensor.
-- **Emulation off, Remote sensor on:** The dehumidifier expects remote readings, but nothing is sending them. Do not leave the unit in this state.
+- **Emulation on, reference `Device`:** the ESP32 sends readings and the dehumidifier ignores them, regulating on its own sensor.
+- **Emulation off, reference `Home Assistant`:** the dehumidifier expects readings that nobody is sending. Do not leave the unit in this state.
 
 ### Activate Home Assistant humidity control
 
@@ -541,20 +542,20 @@ Follow these steps in order:
 
 1. Create your Home Assistant humidity source. Confirm that it has the exact expected entity ID and reports a valid number.
 2. Unplug the physical wired handset from the RJ45 breakout. Do not run the handset and ESP32 poller together.
-3. Check that `Remote emulation` is on. It is on by default, so this is a check rather than an action unless you turned it off earlier.
-4. Check that `Fed humidity` shows the value from Home Assistant.
+3. Check that `Handset Emulation` is on. It is on by default, so this is a check rather than an action unless you turned it off earlier.
+4. Check that `Home Assistant Humidity` shows the value from Home Assistant.
 5. Turn on the dehumidifier.
-6. Turn on `Remote sensor`.
-7. Confirm that status byte bit `0x40` is set.
+6. Set `Humidity Reference` to `Home Assistant`.
+7. Confirm that `Status Byte` bit `0x40` is set.
 8. Confirm that `Fault` is off. GPP mode overrides the RH target and would defeat this setup.
 
-To return to the physical handset: turn off `Remote emulation` first, then reconnect the handset.
+To return to the physical handset: turn off `Handset Emulation` first, then reconnect the handset.
 
 ### Verify which humidity sensor the dehumidifier is using
 
-Do not verify this by comparing `Humidity` with `Fed humidity`.
+Do not verify this by comparing `Device Humidity` with `Home Assistant Humidity`.
 
-`Humidity` always reports the dehumidifier's own internal sensor, even when it is regulating based on the remote sensor. Matching values do not prove which sensor is controlling the unit.
+`Device Humidity` always reports the dehumidifier's own sensor, even when the humidistat is following the sent value. Matching values do not prove which one is in control.
 
 Instead, temporarily set the target between the two readings.
 
@@ -585,15 +586,15 @@ An empty or invalid average sensor list makes the Home Assistant sensor unavaila
 
 ### Avoid running two remote pollers
 
-Never run the physical handset and ESP32 remote emulation at the same time.
+Never run the physical handset and `Handset Emulation` at the same time.
 
-When `Remote emulation` is on, the handset must be unplugged. Two pollers can cause conflicting readings and command contention.
+When `Handset Emulation` is on, the handset must be unplugged. Two pollers can cause conflicting readings and command contention.
 
-`Remote emulation` starts switched on, because most builds replace the handset and without a poller the unit never transmits at all. It uses `RESTORE_DEFAULT_ON`: a fresh flash comes up polling, and if you deliberately switch it off — which you must do before reconnecting a handset — that off state survives a reboot and a reflash of the same config. Only a full erase, or a first boot with no stored state, returns it to on.
+`Handset Emulation` starts switched on, because most builds replace the handset and without a poller the unit never transmits at all. It uses `RESTORE_DEFAULT_ON`: a fresh flash comes up polling, and if you deliberately switch it off — which you must do before reconnecting a handset — that off state survives a reboot and a reflash of the same config. Only a full erase, or a first boot with no stored state, returns it to on.
 
 If emulation is off and the handset is unplugged, the CAN bus becomes silent. Home Assistant sensor values will stop updating, and commands cannot be confirmed. After a reboot, entities may show `Unknown` because no status frames are arriving. This can look like a wiring fault.
 
-Since emulation restores on at boot, that state is now something you create deliberately rather than something you inherit. If every entity reads `Unknown` at once, check the `Remote emulation` switch before suspecting the cable.
+Since emulation restores on at boot, that state is now something you create deliberately rather than something you inherit. If every entity reads `Unknown` at once, check the `Handset Emulation` switch before suspecting the cable.
 
 ## 9. CAN protocol details (for advanced users)
 

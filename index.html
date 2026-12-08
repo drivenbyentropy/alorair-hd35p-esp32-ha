@@ -446,13 +446,13 @@ esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-add
 <p>The current build provides <strong>23 entities</strong>.</p>
 <h3>Sensors</h3>
 <ul>
-<li><code>Humidity</code> — humidity measured inside the dehumidifier.</li>
-<li><code>Temperature</code> — temperature measured inside the dehumidifier.</li>
-<li><code>Coil temperature</code> — evaporator/coil temperature.</li>
-<li><code>Remote humidity</code> and <code>Remote temperature</code> — readings supplied by the wired remote.</li>
-<li><code>Fed humidity</code> — the humidity value currently being sent to the unit.</li>
-<li><code>Drain mode</code> — <code>Pump</code> or <code>Gravity</code>.</li>
-<li>Diagnostics: <code>Status byte</code>, <code>Byte 6 compressor</code>, <code>Byte 7 ready</code>, and <code>Last remote command</code>.</li>
+<li><code>Device Humidity</code> — humidity measured by the dehumidifier's own sensor.</li>
+<li><code>Device Temperature</code> — temperature measured by the dehumidifier's own sensor.</li>
+<li><code>Coil Temperature</code> — evaporator/coil temperature.</li>
+<li><code>Handset Humidity</code> and <code>Handset Temperature</code> — the wired handset's own readings. They show <code>Unknown</code> when no handset is connected, because nothing is measuring them.</li>
+<li><code>Home Assistant Humidity</code> — the value the ESP32 is currently sending to the unit.</li>
+<li><code>Drain Mode</code> — <code>Pump</code> or <code>Gravity</code>.</li>
+<li>Diagnostics: <code>Status Byte</code>, <code>Byte 6 Compressor</code>, <code>Byte 7 Ready</code>, and <code>Last Remote Command</code>.</li>
 </ul>
 <h3>Binary sensors</h3>
 <ul>
@@ -461,7 +461,7 @@ esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-add
 <li><code>Pump</code></li>
 <li><code>Fan</code></li>
 <li><code>Fault</code></li>
-<li><code>Unit ready</code> (diagnostic)</li>
+<li><code>Unit Ready</code> (diagnostic)</li>
 </ul>
 <h3>Controls</h3>
 <table>
@@ -484,24 +484,24 @@ esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-add
 <td>Turns the dehumidifier on or off.</td>
 </tr>
 <tr>
-<td><code>Continuous mode</code></td>
+<td><code>Continuous Mode</code></td>
 <td>Switch</td>
 <td>Enables or disables continuous operation.</td>
 </tr>
 <tr>
-<td><code>Remote sensor</code></td>
-<td>Switch</td>
-<td>Tells the unit to regulate using the remote sensor instead of its internal sensor.</td>
+<td><code>Humidity Reference</code></td>
+<td>Select</td>
+<td>Chooses which humidity the humidistat regulates on: <code>Device</code> (its own sensor) or <code>Home Assistant</code> (the value the ESP32 sends).</td>
 </tr>
 <tr>
-<td><code>Run drain pump</code></td>
+<td><code>Run Drain Pump</code></td>
 <td>Button</td>
 <td>Runs the drain pump for a short, self-limited cycle.</td>
 </tr>
 <tr>
-<td><code>Remote emulation</code></td>
+<td><code>Handset Emulation</code></td>
 <td>Switch</td>
-<td>Makes the ESP32 act like the wired remote and send sensor readings. On by default; switch it off before reconnecting a handset.</td>
+<td>Makes the ESP32 poll the unit and send readings in place of the wired handset. On by default; switch it off before reconnecting a handset.</td>
 </tr>
 </tbody>
 </table>
@@ -642,9 +642,9 @@ action:
 <td>Reads the selected Home Assistant sensor.</td>
 </tr>
 <tr>
-<td>Remote emulation</td>
+<td>Handset emulation</td>
 <td>ESP32 → dehumidifier</td>
-<td>Sends the humidity and temperature values as if they came from the wired remote.</td>
+<td>Sends the humidity and temperature values as if they came from the wired handset.</td>
 </tr>
 </tbody>
 </table>
@@ -716,14 +716,14 @@ data:
   entity_id: sensor.crawlspace_humidity_average
   internal: true
 </code></pre>
-<h3>The two switches you must understand</h3>
-<p><code>Remote emulation</code> and <code>Remote sensor</code> do different jobs. <strong>Both must be enabled for Home Assistant humidity control.</strong></p>
+<h3>The switch and the select</h3>
+<p>Two separate decisions, and both have to be right.</p>
 <table>
 <thead>
 <tr>
 <th></th>
-<th>Remote emulation</th>
-<th>Remote sensor</th>
+<th><code>Handset Emulation</code></th>
+<th><code>Humidity Reference</code></th>
 </tr>
 </thead>
 <tbody>
@@ -733,38 +733,43 @@ data:
 <td>Dehumidifier</td>
 </tr>
 <tr>
-<td>Meaning</td>
-<td>ESP32 pretends to be the wired remote and sends readings.</td>
-<td>Dehumidifier uses the remote's readings instead of its internal sensor.</td>
+<td>The question it answers</td>
+<td>Is anything polling the unit?</td>
+<td>Which humidity does the humidistat obey?</td>
+</tr>
+<tr>
+<td>Options</td>
+<td>on / off</td>
+<td><code>Device</code> / <code>Home Assistant</code></td>
 </tr>
 <tr>
 <td>How to verify</td>
-<td>Remote poll frames are being sent and <code>Fed humidity</code> updates.</td>
-<td>Status byte bit <code>0x40</code> is set.</td>
+<td>Poll frames are being sent and <code>Home Assistant Humidity</code> updates.</td>
+<td>Status Byte bit <code>0x40</code> is set.</td>
 </tr>
 </tbody>
 </table>
-<p>The switches are not interchangeable:</p>
+<p>Neither is enough on its own:</p>
 <ul>
-<li><strong>Emulation on, Remote sensor off:</strong> The ESP32 sends readings, but the dehumidifier ignores them and uses its internal sensor.</li>
-<li><strong>Emulation off, Remote sensor on:</strong> The dehumidifier expects remote readings, but nothing is sending them. Do not leave the unit in this state.</li>
+<li><strong>Emulation on, reference <code>Device</code>:</strong> the ESP32 sends readings and the dehumidifier ignores them, regulating on its own sensor.</li>
+<li><strong>Emulation off, reference <code>Home Assistant</code>:</strong> the dehumidifier expects readings that nobody is sending. Do not leave the unit in this state.</li>
 </ul>
 <h3>Activate Home Assistant humidity control</h3>
 <p>Follow these steps in order:</p>
 <ol>
 <li>Create your Home Assistant humidity source. Confirm that it has the exact expected entity ID and reports a valid number.</li>
 <li>Unplug the physical wired handset from the RJ45 breakout. Do not run the handset and ESP32 poller together.</li>
-<li>Check that <code>Remote emulation</code> is on. It is on by default, so this is a check rather than an action unless you turned it off earlier.</li>
-<li>Check that <code>Fed humidity</code> shows the value from Home Assistant.</li>
+<li>Check that <code>Handset Emulation</code> is on. It is on by default, so this is a check rather than an action unless you turned it off earlier.</li>
+<li>Check that <code>Home Assistant Humidity</code> shows the value from Home Assistant.</li>
 <li>Turn on the dehumidifier.</li>
-<li>Turn on <code>Remote sensor</code>.</li>
-<li>Confirm that status byte bit <code>0x40</code> is set.</li>
+<li>Set <code>Humidity Reference</code> to <code>Home Assistant</code>.</li>
+<li>Confirm that <code>Status Byte</code> bit <code>0x40</code> is set.</li>
 <li>Confirm that <code>Fault</code> is off. GPP mode overrides the RH target and would defeat this setup.</li>
 </ol>
-<p>To return to the physical handset: turn off <code>Remote emulation</code> first, then reconnect the handset.</p>
+<p>To return to the physical handset: turn off <code>Handset Emulation</code> first, then reconnect the handset.</p>
 <h3>Verify which humidity sensor the dehumidifier is using</h3>
-<p>Do not verify this by comparing <code>Humidity</code> with <code>Fed humidity</code>.</p>
-<p><code>Humidity</code> always reports the dehumidifier's own internal sensor, even when it is regulating based on the remote sensor. Matching values do not prove which sensor is controlling the unit.</p>
+<p>Do not verify this by comparing <code>Device Humidity</code> with <code>Home Assistant Humidity</code>.</p>
+<p><code>Device Humidity</code> always reports the dehumidifier's own sensor, even when the humidistat is following the sent value. Matching values do not prove which one is in control.</p>
 <p>Instead, temporarily set the target between the two readings.</p>
 <p>Example:</p>
 <table>
@@ -804,11 +809,11 @@ data:
 </ol>
 <p>An empty or invalid average sensor list makes the Home Assistant sensor unavailable. The firmware treats that value as stale and falls back rather than sending an invalid reading.</p>
 <h3>Avoid running two remote pollers</h3>
-<p>Never run the physical handset and ESP32 remote emulation at the same time.</p>
-<p>When <code>Remote emulation</code> is on, the handset must be unplugged. Two pollers can cause conflicting readings and command contention.</p>
-<p><code>Remote emulation</code> starts switched on, because most builds replace the handset and without a poller the unit never transmits at all. It uses <code>RESTORE_DEFAULT_ON</code>: a fresh flash comes up polling, and if you deliberately switch it off — which you must do before reconnecting a handset — that off state survives a reboot and a reflash of the same config. Only a full erase, or a first boot with no stored state, returns it to on.</p>
+<p>Never run the physical handset and <code>Handset Emulation</code> at the same time.</p>
+<p>When <code>Handset Emulation</code> is on, the handset must be unplugged. Two pollers can cause conflicting readings and command contention.</p>
+<p><code>Handset Emulation</code> starts switched on, because most builds replace the handset and without a poller the unit never transmits at all. It uses <code>RESTORE_DEFAULT_ON</code>: a fresh flash comes up polling, and if you deliberately switch it off — which you must do before reconnecting a handset — that off state survives a reboot and a reflash of the same config. Only a full erase, or a first boot with no stored state, returns it to on.</p>
 <p>If emulation is off and the handset is unplugged, the CAN bus becomes silent. Home Assistant sensor values will stop updating, and commands cannot be confirmed. After a reboot, entities may show <code>Unknown</code> because no status frames are arriving. This can look like a wiring fault.</p>
-<p>Since emulation restores on at boot, that state is now something you create deliberately rather than something you inherit. If every entity reads <code>Unknown</code> at once, check the <code>Remote emulation</code> switch before suspecting the cable.</p>
+<p>Since emulation restores on at boot, that state is now something you create deliberately rather than something you inherit. If every entity reads <code>Unknown</code> at once, check the <code>Handset Emulation</code> switch before suspecting the cable.</p>
 <h2>9. CAN protocol details (for advanced users)</h2>
 <p>This section is mainly for people modifying the ESPHome configuration or debugging the CAN bus.</p>
 <p>The unit uses:</p>
