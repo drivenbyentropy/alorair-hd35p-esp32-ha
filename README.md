@@ -311,7 +311,7 @@ The current build provides **23 entities**.
 | `Continuous mode` | Switch | Enables or disables continuous operation. |
 | `Remote sensor` | Switch | Tells the unit to regulate using the remote sensor instead of its internal sensor. |
 | `Run drain pump` | Button | Runs the drain pump for a short, self-limited cycle. |
-| `Remote emulation` | Switch | Makes the ESP32 act like the wired remote and send sensor readings. |
+| `Remote emulation` | Switch | Makes the ESP32 act like the wired remote and send sensor readings. On by default; switch it off before reconnecting a handset. |
 
 ## 7. Important operating details
 
@@ -541,7 +541,7 @@ Follow these steps in order:
 
 1. Create your Home Assistant humidity source. Confirm that it has the exact expected entity ID and reports a valid number.
 2. Unplug the physical wired handset from the RJ45 breakout. Do not run the handset and ESP32 poller together.
-3. Turn on `Remote emulation` in Home Assistant.
+3. Check that `Remote emulation` is on. It is on by default, so this is a check rather than an action unless you turned it off earlier.
 4. Check that `Fed humidity` shows the value from Home Assistant.
 5. Turn on the dehumidifier.
 6. Turn on `Remote sensor`.
@@ -592,6 +592,8 @@ When `Remote emulation` is on, the handset must be unplugged. Two pollers can ca
 `Remote emulation` starts switched on, because most builds replace the handset and without a poller the unit never transmits at all. It uses `RESTORE_DEFAULT_ON`: a fresh flash comes up polling, and if you deliberately switch it off — which you must do before reconnecting a handset — that off state survives a reboot and a reflash of the same config. Only a full erase, or a first boot with no stored state, returns it to on.
 
 If emulation is off and the handset is unplugged, the CAN bus becomes silent. Home Assistant sensor values will stop updating, and commands cannot be confirmed. After a reboot, entities may show `Unknown` because no status frames are arriving. This can look like a wiring fault.
+
+Since emulation restores on at boot, that state is now something you create deliberately rather than something you inherit. If every entity reads `Unknown` at once, check the `Remote emulation` switch before suspecting the cable.
 
 ## 9. CAN protocol details (for advanced users)
 

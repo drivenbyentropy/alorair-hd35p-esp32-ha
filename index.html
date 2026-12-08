@@ -501,7 +501,7 @@ esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-add
 <tr>
 <td><code>Remote emulation</code></td>
 <td>Switch</td>
-<td>Makes the ESP32 act like the wired remote and send sensor readings.</td>
+<td>Makes the ESP32 act like the wired remote and send sensor readings. On by default; switch it off before reconnecting a handset.</td>
 </tr>
 </tbody>
 </table>
@@ -754,7 +754,7 @@ data:
 <ol>
 <li>Create your Home Assistant humidity source. Confirm that it has the exact expected entity ID and reports a valid number.</li>
 <li>Unplug the physical wired handset from the RJ45 breakout. Do not run the handset and ESP32 poller together.</li>
-<li>Turn on <code>Remote emulation</code> in Home Assistant.</li>
+<li>Check that <code>Remote emulation</code> is on. It is on by default, so this is a check rather than an action unless you turned it off earlier.</li>
 <li>Check that <code>Fed humidity</code> shows the value from Home Assistant.</li>
 <li>Turn on the dehumidifier.</li>
 <li>Turn on <code>Remote sensor</code>.</li>
@@ -808,6 +808,7 @@ data:
 <p>When <code>Remote emulation</code> is on, the handset must be unplugged. Two pollers can cause conflicting readings and command contention.</p>
 <p><code>Remote emulation</code> starts switched on, because most builds replace the handset and without a poller the unit never transmits at all. It uses <code>RESTORE_DEFAULT_ON</code>: a fresh flash comes up polling, and if you deliberately switch it off — which you must do before reconnecting a handset — that off state survives a reboot and a reflash of the same config. Only a full erase, or a first boot with no stored state, returns it to on.</p>
 <p>If emulation is off and the handset is unplugged, the CAN bus becomes silent. Home Assistant sensor values will stop updating, and commands cannot be confirmed. After a reboot, entities may show <code>Unknown</code> because no status frames are arriving. This can look like a wiring fault.</p>
+<p>Since emulation restores on at boot, that state is now something you create deliberately rather than something you inherit. If every entity reads <code>Unknown</code> at once, check the <code>Remote emulation</code> switch before suspecting the cable.</p>
 <h2>9. CAN protocol details (for advanced users)</h2>
 <p>This section is mainly for people modifying the ESPHome configuration or debugging the CAN bus.</p>
 <p>The unit uses:</p>
