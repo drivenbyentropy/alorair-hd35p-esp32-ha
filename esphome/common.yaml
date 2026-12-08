@@ -382,16 +382,18 @@ switch:
   # Turning this ON makes the node poll the unit ~17x/s, which is what makes the
   # unit speak at all (its status frame is a REPLY to a poll -- measured 0.1 ms
   # after one, 426/426 frames).
-  # ONLY enable this with the physical handset DISCONNECTED. Two pollers on one
-  # bus fight, and the unit may answer either.
-  # ALWAYS_OFF so a reboot never starts polling on its own -- this switch commands
-  # nothing, but silently taking over the bus after a restart would be a nasty
-  # surprise with the handset still plugged in.
+  # ONLY run this with the physical handset DISCONNECTED. Two pollers on one bus
+  # fight, and the unit may answer either.
+  # RESTORE_DEFAULT_ON: a fresh install starts polling, because most builds replace
+  # the handset and without a poller the unit never speaks -- every entity stays
+  # Unknown. Restore -- not ALWAYS_ON -- so that deliberately turning it OFF (which
+  # you must do before plugging a handset back in) survives a reboot instead of being
+  # quietly undone.
   - platform: template
     id: poll_emu
     name: "Remote emulation"
     optimistic: true
-    restore_mode: ALWAYS_OFF
+    restore_mode: RESTORE_DEFAULT_ON
     on_turn_on:
       - lambda: ESP_LOGW("poll", "POLLING ENABLED -- physical handset must be unplugged");
     on_turn_off:

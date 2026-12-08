@@ -589,6 +589,8 @@ Never run the physical handset and ESP32 remote emulation at the same time.
 
 When `Remote emulation` is on, the handset must be unplugged. Two pollers can cause conflicting readings and command contention.
 
+`Remote emulation` starts switched on, because most builds replace the handset and without a poller the unit never transmits at all. It uses `RESTORE_DEFAULT_ON`: a fresh flash comes up polling, and if you deliberately switch it off — which you must do before reconnecting a handset — that off state survives a reboot and a reflash of the same config. Only a full erase, or a first boot with no stored state, returns it to on.
+
 If emulation is off and the handset is unplugged, the CAN bus becomes silent. Home Assistant sensor values will stop updating, and commands cannot be confirmed. After a reboot, entities may show `Unknown` because no status frames are arriving. This can look like a wiring fault.
 
 ## 9. CAN protocol details (for advanced users)

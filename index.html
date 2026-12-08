@@ -806,6 +806,7 @@ data:
 <h3>Avoid running two remote pollers</h3>
 <p>Never run the physical handset and ESP32 remote emulation at the same time.</p>
 <p>When <code>Remote emulation</code> is on, the handset must be unplugged. Two pollers can cause conflicting readings and command contention.</p>
+<p><code>Remote emulation</code> starts switched on, because most builds replace the handset and without a poller the unit never transmits at all. It uses <code>RESTORE_DEFAULT_ON</code>: a fresh flash comes up polling, and if you deliberately switch it off — which you must do before reconnecting a handset — that off state survives a reboot and a reflash of the same config. Only a full erase, or a first boot with no stored state, returns it to on.</p>
 <p>If emulation is off and the handset is unplugged, the CAN bus becomes silent. Home Assistant sensor values will stop updating, and commands cannot be confirmed. After a reboot, entities may show <code>Unknown</code> because no status frames are arriving. This can look like a wiring fault.</p>
 <h2>9. CAN protocol details (for advanced users)</h2>
 <p>This section is mainly for people modifying the ESPHome configuration or debugging the CAN bus.</p>
@@ -1103,5 +1104,5 @@ plausible values rather than zeros.</p>
 <h2>License</h2>
 <p>MIT. See <a href="LICENSE"><code>LICENSE</code></a>.</p>
 <p>The license covers the ESPHome configuration, tools, wiring diagram, and documentation.</p>
-<footer>Compiled 2026-12-07 from the project records in <code>crawlspace-moisture-remediation</code>. Protocol findings apply to the controller revision noted above — verify the byte map on your own unit before trusting it.</footer>
+<footer>Compiled 2026-12-08 from the project records in <code>crawlspace-moisture-remediation</code>. Protocol findings apply to the controller revision noted above — verify the byte map on your own unit before trusting it.</footer>
 </main></body></html>
