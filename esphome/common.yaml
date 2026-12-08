@@ -355,7 +355,7 @@ switch:
           ESP_LOGW("tx", "CONTINUOUS OFF -> restore setpoint %u", sp);
           id(tx_apply)->execute();
 
-  # --- Remote emulation ------------------------------------------------------
+  # --- Handset emulation ------------------------------------------------------
   # Turning this ON makes the node poll the unit ~17x/s, which is what makes the
   # unit speak at all (its status frame is a REPLY to a poll -- measured 0.1 ms
   # after one, 426/426 frames).

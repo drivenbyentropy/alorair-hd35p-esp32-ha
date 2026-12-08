@@ -97,7 +97,7 @@ automation:
   # ---- is the feed actually reaching the unit? ----------------------------------
   # sensor.dehumidifier_fed_humidity is what the node says it is presenting to the unit.
   # If that disagrees with the average for 10 minutes, the feed is not getting through:
-  # Remote emulation is off, the entity ID is wrong, or the node is on its fallback.
+  # Handset Emulation is off, the entity ID is wrong, or the node is on its fallback.
   - alias: Dehumidifier - fed humidity not following the average
     id: dehumidifier_fed_humidity_drift
     trigger:
@@ -115,5 +115,5 @@ automation:
           message: >-
             The unit is being fed {{ states('sensor.dehumidifier_fed_humidity') }}% but the
             crawlspace average is {{ states('sensor.crawlspace_humidity_average') }}%.
-            Check Remote emulation is on, the entity ID is exactly
+            Check Handset Emulation is on, the entity ID is exactly
             sensor.crawlspace_humidity_average, and that the template sensor exists.
