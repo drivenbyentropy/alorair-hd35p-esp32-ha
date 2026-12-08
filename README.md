@@ -517,6 +517,19 @@ sit still for hours. It needs no meaning, only movement: minutes since the epoch
 choice. It costs one small state change per minute, and until it exists the firmware accepts the
 readings without checking whether Home Assistant is alive.
 
+```yaml
+template:
+  - sensor:
+      - name: "Crawlspace heartbeat"
+        unique_id: crawlspace_heartbeat
+        icon: mdi:heart-pulse
+        state: "{{ (as_timestamp(now()) // 60) | int }}"
+```
+
+The name is what produces the entity ID, so it has to end up as `sensor.crawlspace_heartbeat`.
+Leave the unit and the device class off: it is a counter of minutes, not a measurement, and a unit
+invites Home Assistant to convert it. The value only has to keep moving.
+
 **The temperature sensor must be unitless.** If it declares `°C` while Home Assistant's system unit
 is °F, Home Assistant stores the state in Fahrenheit, and the firmware — which expects Celsius —
 transmits 70 as 70 °C. The remote temperature then reads 158 °F, which looks like a protocol fault
