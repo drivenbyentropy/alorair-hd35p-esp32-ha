@@ -457,12 +457,12 @@ esphome upload esphome/dehumidifier-hd35p-ethernet.yaml --device &lt;host-or-add
 <p>The three ages are the diagnostic that matters when the feed misbehaves. The humidity and temperature ages will climb into the hours whenever the average is steady, which is normal — Home Assistant only sends a value when it changes. <code>Heartbeat Age</code> is the one to watch: above 180 seconds and the firmware has stopped trusting Home Assistant and fallen back to the unit's own reading.</p>
 <h3>Binary sensors</h3>
 <ul>
-<li><code>Dehumidifying</code></li>
-<li><code>Compressor</code></li>
-<li><code>Pump</code></li>
-<li><code>Fan</code></li>
-<li><code>Fault</code></li>
-<li><code>Unit Ready</code> (diagnostic)</li>
+<li><code>Dehumidifying</code> — the humidistat is calling for dehumidification (status bit <code>0x01</code>).</li>
+<li><code>Compressor</code> — the compressor is actually running (byte 6 bit <code>0x04</code>). Demand alone does not prove it started, and the protection delay can hold it off.</li>
+<li><code>Pump</code> — the drain pump is running, either from the button or from the unit's own schedule.</li>
+<li><code>Fan</code> — derived, not measured. There is no fan bit on this revision, so it reports demand plus a measured 60 s run-on after demand clears.</li>
+<li><code>Fault</code> — the unit is regulating abnormally, typically in GPP mode. It is the only warning that it is chasing a target the bus cannot see.</li>
+<li><code>Unit Ready</code> — the unit is answering polls. False means no status frames are arriving, which usually means nothing is polling (diagnostic).</li>
 </ul>
 <h3>Controls</h3>
 <table>

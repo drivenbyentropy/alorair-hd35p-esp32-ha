@@ -297,12 +297,12 @@ The three ages are the diagnostic that matters when the feed misbehaves. The hum
 
 ### Binary sensors
 
-- `Dehumidifying`
-- `Compressor`
-- `Pump`
-- `Fan`
-- `Fault`
-- `Unit Ready` (diagnostic)
+- `Dehumidifying` — the humidistat is calling for dehumidification (status bit `0x01`).
+- `Compressor` — the compressor is actually running (byte 6 bit `0x04`). Demand alone does not prove it started, and the protection delay can hold it off.
+- `Pump` — the drain pump is running, either from the button or from the unit's own schedule.
+- `Fan` — derived, not measured. There is no fan bit on this revision, so it reports demand plus a measured 60 s run-on after demand clears.
+- `Fault` — the unit is regulating abnormally, typically in GPP mode. It is the only warning that it is chasing a target the bus cannot see.
+- `Unit Ready` — the unit is answering polls. False means no status frames are arriving, which usually means nothing is polling (diagnostic).
 
 ### Controls
 
