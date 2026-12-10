@@ -621,8 +621,17 @@ interval:
           if (!(ha_link && t > -40 && t < 80)) t = id(hd_temp).state;
           if (!(t > -40 && t < 80)) t = 20;
 
-          id(fed_rh_v) = (uint8_t) h;
-          id(fed_tp_v) = (uint8_t) t;
+          // ROUND, do not truncate. A C cast toward zero loses up to 0.99 and biases the
+          // number the humidistat regulates on downwards: the unit believes the air is
+          // drier than it is, runs slightly less, and settles slightly wetter than the
+          // setpoint. roundf() halves the worst case to 0.5 and leaves no systematic bias.
+          // The temperature byte is unsigned on the wire, so a negative value would wrap
+          // (-5.4 casts to 251). The unit's own range starts at 33 F, so clamp to 0.
+          if (t < 0) {
+            t = 0;
+          }
+          id(fed_rh_v) = (uint8_t) roundf(h);
+          id(fed_tp_v) = (uint8_t) roundf(t);
 
           static uint8_t last_pub = 255;
           if (id(fed_rh_v) != last_pub) {

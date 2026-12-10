@@ -755,6 +755,10 @@ plausible values rather than zeros.
 ## 11. Other findings and limitations
 
 - Setpoints can be changed while the unit is off.
+- The bus carries whole numbers only: the humidity and temperature bytes are single bytes, so the
+  node rounds the averaged reading to the nearest integer. Truncating instead would bias the value
+  the humidistat obeys downward by up to a full percent, which makes the space settle wetter than
+  the setpoint asks for.
 - The unit automatically restarted after a mains power loss in testing.
 - The drain pump runs for about 28 seconds and stops by itself. It is therefore exposed as a button, not a switch.
 - The built-in pump can lift water about 19.6 ft. Establish the drain route before testing it.
